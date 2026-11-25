@@ -1,5 +1,6 @@
 import { prisma } from '../lib/prisma';
 import type { SiteSettingsInput } from '../validators/site.validator';
+import { checkImage } from './image.service';
 
 export class SiteError extends Error {
   constructor(public code: string, message: string, public status: number) {
@@ -11,18 +12,53 @@ const settingsId = 1;
 const emptySettings = {
   featuredCampaignId: null as string | null,
   organizerName: null as string | null,
+  organizerSubtitle: null as string | null,
   contactPhone: null as string | null,
   whatsappNumber: null as string | null,
   contactEmail: null as string | null,
   joinNote: null as string | null,
+  logoUpdatedAt: null as Date | null,
   updatedAt: null as Date | null,
 };
 
 export async function getSiteSettings() {
   const settings = await prisma.siteSettings.findUnique({ where: { id: settingsId } });
   if (!settings) return emptySettings;
-  const { featuredCampaignId, organizerName, contactPhone, whatsappNumber, contactEmail, joinNote, updatedAt } = settings;
-  return { featuredCampaignId, organizerName, contactPhone, whatsappNumber, contactEmail, joinNote, updatedAt };
+  const { featuredCampaignId, organizerName, organizerSubtitle, contactPhone, whatsappNumber, contactEmail, joinNote, logoUpdatedAt, updatedAt } = settings;
+  return { featuredCampaignId, organizerName, organizerSubtitle, contactPhone, whatsappNumber, contactEmail, joinNote, logoUpdatedAt, updatedAt };
+}
+
+/** AC-PUB-17: the organizer identity anyone may read, whether or not a campaign is featured (P4 exception). */
+export async function getPublicBrand() {
+  const { organizerName, organizerSubtitle, logoUpdatedAt } = await getSiteSettings();
+  return { organizerName, organizerSubtitle, logoUpdatedAt };
+}
+
+/** AC-PUB-16: store or replace the organizer logo; its version lives on the settings row. */
+export async function saveSiteLogo(data: Buffer, adminId: string | undefined, now = new Date()) {
+  const { mimeType, bytes } = checkImage(data);
+  await prisma.$transaction(async (transaction) => {
+    await transaction.siteLogo.upsert({
+      where: { id: settingsId },
+      update: { mimeType, data: bytes, size: bytes.length },
+      create: { id: settingsId, mimeType, data: bytes, size: bytes.length },
+    });
+    const version = { logoUpdatedAt: now, updatedByAdminId: adminId ?? null };
+    await transaction.siteSettings.upsert({ where: { id: settingsId }, update: version, create: { id: settingsId, ...version } });
+  });
+  return getSiteSettings();
+}
+
+export async function removeSiteLogo(adminId: string | undefined) {
+  await prisma.$transaction(async (transaction) => {
+    await transaction.siteLogo.deleteMany({ where: { id: settingsId } });
+    await transaction.siteSettings.updateMany({ where: { id: settingsId }, data: { logoUpdatedAt: null, updatedByAdminId: adminId ?? null } });
+  });
+  return getSiteSettings();
+}
+
+export async function loadSiteLogo() {
+  return prisma.siteLogo.findUnique({ where: { id: settingsId }, select: { mimeType: true, data: true, size: true } });
 }
 
 /** AC-PUB-1: save the single settings row. */
@@ -34,6 +70,7 @@ export async function saveSiteSettings(input: SiteSettingsInput, adminId: string
   const data = {
     featuredCampaignId: input.featuredCampaignId ?? null,
     organizerName: input.organizerName ?? null,
+    organizerSubtitle: input.organizerSubtitle ?? null,
     contactPhone: input.contactPhone ?? null,
     whatsappNumber: input.whatsappNumber ?? null,
     contactEmail: input.contactEmail ?? null,
@@ -69,6 +106,8 @@ export async function getPublicSite(now = new Date()) {
   const settings = await getSiteSettings();
   const contact = {
     organizerName: settings.organizerName,
+    organizerSubtitle: settings.organizerSubtitle,
+    logoUpdatedAt: settings.logoUpdatedAt,
     contactPhone: settings.contactPhone,
     whatsappNumber: settings.whatsappNumber,
     contactEmail: settings.contactEmail,

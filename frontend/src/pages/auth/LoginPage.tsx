@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, KeyRound, TicketCheck } from 'lucide-react';
+import { ArrowRight, KeyRound } from 'lucide-react';
+import BrandBlock from '../../components/BrandBlock';
 import { login, sessionQueryKey } from '../../api/auth';
 import { authNoticeKey, authNoticeMessages, type AuthNotice } from '../../session';
 
@@ -27,10 +28,7 @@ export default function LoginPage() {
   return (
     <main className="login-page">
       <section className="login-aside">
-        <a className="brand login-brand" href="#login" aria-label="Lucky Draw">
-          <span className="brand-mark"><TicketCheck size={21} strokeWidth={2.2} /></span>
-          <span className="brand-name">lucky<span>draw</span></span>
-        </a>
+        <BrandBlock className="login-brand" href="#login" />
         <div className="login-aside-content">
           <span className="login-aside-kicker">CAMPAIGN MANAGEMENT</span>
           <h1>Every draw,<br />in good hands.</h1>
@@ -44,7 +42,7 @@ export default function LoginPage() {
 
       <section className="login-main">
         <div className="login-form-wrap">
-          <div className="login-mobile-brand"><span className="brand-mark"><TicketCheck size={20} /></span><span className="brand-name">lucky<span>draw</span></span></div>
+          <div className="login-mobile-brand"><BrandBlock href="#login" variant="compact" /></div>
           <div className="login-symbol"><KeyRound size={20} /></div>
           <div className="login-eyebrow">ADMIN SIGN IN</div>
           <h2>Welcome back</h2>

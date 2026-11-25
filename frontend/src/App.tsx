@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import BrandBlock from './components/BrandBlock';
 import {
   ArrowUpRight,
   Bell,
@@ -92,10 +93,7 @@ function App({ adminName = 'Admin', agentCode, onLogout, role = 'SUPER_ADMIN', s
       <aside className="sidebar">
         {/* Scrolls on short windows so the bottom section with Sign out stays visible. */}
         <div className="sidebar-scroll">
-          <a className="brand" href="#overview" aria-label="Lucky Draw home">
-            <span className="brand-mark"><TicketCheck size={21} strokeWidth={2.2} /></span>
-            <span className="brand-name">lucky<span>draw</span></span>
-          </a>
+          <BrandBlock href="#overview" />
 
           <div className="workspace-label">WORKSPACE</div>
           <button className="campaign-switcher">

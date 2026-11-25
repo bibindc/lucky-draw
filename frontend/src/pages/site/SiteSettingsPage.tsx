@@ -1,13 +1,25 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, ExternalLink, Globe, ShieldCheck } from 'lucide-react';
+import { Check, ExternalLink, Globe, ShieldCheck, TicketCheck } from 'lucide-react';
 import { listCampaigns } from '../../api/campaigns';
-import { getSiteSettings, publicSiteUrl, saveSiteSettings, type SiteSettings, type SiteSettingsInput } from '../../api/site';
+import { imageProblem } from '../../api/images';
+import {
+  brandQueryKey,
+  getSiteSettings,
+  publicSiteUrl,
+  removeSiteLogo,
+  saveSiteSettings,
+  siteLogoUrl,
+  uploadSiteLogo,
+  type SiteSettings,
+  type SiteSettingsInput,
+} from '../../api/site';
 
 type Form = Record<keyof SiteSettingsInput, string>;
 const toForm = (settings: SiteSettings): Form => ({
   featuredCampaignId: settings.featuredCampaignId ?? '',
   organizerName: settings.organizerName ?? '',
+  organizerSubtitle: settings.organizerSubtitle ?? '',
   contactPhone: settings.contactPhone ?? '',
   whatsappNumber: settings.whatsappNumber ?? '',
   contactEmail: settings.contactEmail ?? '',
@@ -20,6 +32,49 @@ const joinNoteLimit = 600;
 function fieldErrors(details: unknown): Partial<Record<keyof Form, string>> {
   if (!Array.isArray(details)) return {};
   return Object.fromEntries(details.map((issue: { path?: unknown[]; message?: string }) => [String(issue.path?.[0] ?? ''), issue.message ?? 'Check this field.']));
+}
+
+/** Upload, replace or remove the organizer logo right away, apart from the settings form (AC-PUB-16). */
+function SiteLogoField({ settings, organizerName }: { settings: SiteSettings; organizerName: string }) {
+  const queryClient = useQueryClient();
+  const [problem, setProblem] = useState('');
+  const onSaved = (next: SiteSettings) => {
+    // Only the logo version changes; unsaved edits in the form below stay as they are.
+    queryClient.setQueryData(['site-settings'], next);
+    void queryClient.invalidateQueries({ queryKey: brandQueryKey });
+  };
+  const uploadMutation = useMutation({ mutationFn: uploadSiteLogo, onSuccess: onSaved });
+  const removeMutation = useMutation({ mutationFn: removeSiteLogo, onSuccess: onSaved });
+  const busy = uploadMutation.isPending || removeMutation.isPending;
+  const failure = uploadMutation.error ?? removeMutation.error;
+  const logoUrl = siteLogoUrl(settings.logoUpdatedAt);
+
+  function choose(file: File | undefined) {
+    if (!file) return;
+    const issue = imageProblem(file);
+    setProblem(issue);
+    removeMutation.reset();
+    if (!issue) uploadMutation.mutate(file);
+  }
+
+  return (
+    <div className="site-logo-field site-settings-wide">
+      <span className="prize-image-label">Organizer logo <span className="optional-label">OPTIONAL · JPG, PNG OR WEBP, UP TO 2 MB</span></span>
+      <div className="prize-image-row">
+        <span className="site-logo-preview">
+          {logoUrl ? <img alt={`${organizerName.trim() || 'Organizer'} logo`} src={logoUrl} /> : <><TicketCheck size={22} /><small>No logo</small></>}
+        </span>
+        <div className="prize-image-actions">
+          <label className={`quiet-button prize-image-upload ${busy ? 'disabled' : ''}`}>{uploadMutation.isPending ? 'Uploading…' : logoUrl ? 'Replace logo' : 'Upload logo'}
+            <input accept="image/jpeg,image/png,image/webp" aria-label="Organizer logo" disabled={busy} onChange={(event) => { choose(event.target.files?.[0]); event.target.value = ''; }} type="file" />
+          </label>
+          {logoUrl && <button className="quiet-button" disabled={busy} onClick={() => { setProblem(''); uploadMutation.reset(); removeMutation.mutate(); }} type="button">{removeMutation.isPending ? 'Removing…' : 'Remove logo'}</button>}
+          <small className="field-help">A square PNG with a transparent background works best. It shows on the public website, the sign-in page and the sidebar, and changes there as soon as it is uploaded.</small>
+        </div>
+      </div>
+      {(problem || failure) && <p className="payment-error" role="alert">{problem || failure?.message}</p>}
+    </div>
+  );
 }
 
 /** Super admin settings for the public showcase website (AC-PUB-1, 07-public-website.md §7). */
@@ -38,6 +93,8 @@ export default function SiteSettingsPage() {
     mutationFn: (input: SiteSettingsInput) => saveSiteSettings(input),
     onSuccess: (settings) => {
       queryClient.setQueryData(['site-settings'], settings);
+      // AC-PUB-18: the sidebar brand follows the saved name and subtitle without a reload.
+      void queryClient.invalidateQueries({ queryKey: brandQueryKey });
       setForm(toForm(settings));
       setSaved(true);
     },
@@ -55,6 +112,7 @@ export default function SiteSettingsPage() {
     saveMutation.mutate({
       featuredCampaignId: form.featuredCampaignId || null,
       organizerName: blank(form.organizerName),
+      organizerSubtitle: blank(form.organizerSubtitle),
       contactPhone: blank(form.contactPhone),
       whatsappNumber: blank(form.whatsappNumber),
       contactEmail: blank(form.contactEmail),
@@ -92,9 +150,15 @@ export default function SiteSettingsPage() {
               </label>
             </div>
 
+            <div className="participant-panel-heading"><h2>Organizer</h2></div>
+            <div className="site-settings-fields">
+              {field('organizerName', 'Organiser name', { maxLength: 120, placeholder: 'e.g. CSI Ayira' })}
+              {field('organizerSubtitle', 'Organiser subtitle', { maxLength: 120, placeholder: 'e.g. South Kerala Diocese' })}
+              {settingsQuery.data && <SiteLogoField organizerName={form.organizerName} settings={settingsQuery.data} />}
+            </div>
+
             <div className="participant-panel-heading"><h2>Contact and joining</h2></div>
             <div className="site-settings-fields">
-              {field('organizerName', 'Organiser name', { maxLength: 120, placeholder: 'e.g. Lakshmi Chit Funds' })}
               {field('contactEmail', 'Email', { type: 'email', inputMode: 'email', maxLength: 160, placeholder: 'hello@example.com' })}
               {field('contactPhone', 'Phone', { inputMode: 'tel', placeholder: '+91 98765 43210' })}
               {field('whatsappNumber', 'WhatsApp number', { inputMode: 'tel', placeholder: '+91 98765 43210' })}
@@ -121,7 +185,7 @@ export default function SiteSettingsPage() {
                 <li>Active complimentary gifts</li>
                 <li>Recent winners and past results</li>
                 <li>How it works, using the campaign’s amounts</li>
-                <li>Your contact details and join note</li>
+                <li>Your organizer logo, name and contact details, and the join note</li>
               </ul>
               <p className="site-privacy"><ShieldCheck size={15} /><span>Winners appear as first name and last initial with their serial number (e.g. “Asha R. · #1042”). Phone numbers, emails, addresses, agents and payments are never shown.</span></p>
             </div>

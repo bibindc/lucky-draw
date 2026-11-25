@@ -15,6 +15,8 @@ export const siteSettingsSchema = z
   .object({
     featuredCampaignId: z.preprocess(blankToNull, z.uuid('Choose a campaign.').nullable()),
     organizerName: optional(z.string().trim().max(120, 'Use at most 120 characters.')),
+    // AC-PUB-15: second brand line, e.g. "South Kerala Diocese".
+    organizerSubtitle: optional(z.string().trim().max(120, 'Use at most 120 characters.')),
     contactPhone: optional(phone),
     whatsappNumber: optional(phone),
     contactEmail: optional(z.string().trim().max(160, 'Use at most 160 characters.').pipe(z.email('Enter a valid email address.'))),

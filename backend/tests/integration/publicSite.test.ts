@@ -112,7 +112,7 @@ describe('public website', () => {
     expect(response.headers['access-control-allow-origin']).toBe('*');
     const site = response.body;
 
-    expect(site.contact).toEqual({ organizerName: 'Lakshmi Chits', contactPhone: '+919876543210', whatsappNumber: null, contactEmail: 'hello@lakshmi.example', joinNote: 'Call us to join.' });
+    expect(site.contact).toEqual({ organizerName: 'Lakshmi Chits', organizerSubtitle: null, logoUpdatedAt: null, contactPhone: '+919876543210', whatsappNumber: null, contactEmail: 'hello@lakshmi.example', joinNote: 'Call us to join.' });
     expect(site.campaign).toEqual({ name: 'Diwali Circle', status: 'ACTIVE', durationMonths: 3, drawCount: 3, perDrawAmountPaise: 30_000, totalAmountPaise: 90_000 });
     expect(site.stats).toEqual({ members: 3, drawsCompleted: 1, totalDraws: 3, winners: 2, prizeUnits: 3, prizeValuePaise: 600_000 });
     expect(site.draws.map((draw: { drawNumber: number; status: string }) => [draw.drawNumber, draw.status])).toEqual([[1, 'COMPLETED'], [2, 'UPCOMING'], [3, 'UPCOMING']]);

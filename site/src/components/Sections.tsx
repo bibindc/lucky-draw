@@ -3,6 +3,7 @@ import { CalendarDays, ChevronDown, Gift, HandHeart, Mail, MessageCircle, Phone,
 import { imageUrl, type DrawStatus, type PublicSite } from '../api';
 import { compactRupees, drawDate, drawTime, initials, pad, rankLabel, rupees, shortDate, whatsappLink } from '../format';
 import ItemVisual from './ItemVisual';
+import OrganizerMark from './OrganizerMark';
 
 type Campaign = NonNullable<PublicSite['campaign']>;
 
@@ -244,7 +245,7 @@ export function Footer({ contact }: { contact: PublicSite['contact'] }) {
   return (
     <footer className="site-footer">
       <div className="footer-inner">
-        <span className="footer-brand"><TicketCheck size={18} /> {contact.organizerName ?? 'Lucky Draw'}</span>
+        <span className="footer-brand"><OrganizerMark className="footer-mark" iconSize={16} logoUpdatedAt={contact.logoUpdatedAt} name={contact.organizerName} /> {contact.organizerName ?? 'Lucky Draw'}</span>
         <p><ShieldCheck size={14} /> Winners are shown by first name and last initial to protect their privacy.</p>
         <small>© {new Date().getFullYear()} {contact.organizerName ?? 'Lucky Draw'}. Draw times are in IST.</small>
       </div>

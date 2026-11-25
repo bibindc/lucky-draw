@@ -36,6 +36,9 @@ export type PublicWinner = {
 export type PublicSite = {
   contact: {
     organizerName: string | null;
+    organizerSubtitle: string | null;
+    /** Logo version for the ?v= cache key; null when there is no logo (AC-PUB-17). */
+    logoUpdatedAt: string | null;
     contactPhone: string | null;
     whatsappNumber: string | null;
     contactEmail: string | null;
@@ -70,6 +73,11 @@ export async function getPublicSite(): Promise<PublicSite> {
   const response = await fetch(`${apiBaseUrl}/public/site`);
   if (!response.ok) throw new Error(`The draw details could not be loaded (${response.status}).`);
   return (await response.json()) as PublicSite;
+}
+
+/** Organizer logo URL that changes whenever the logo does, or null when there is none (AC-PUB-17). */
+export function siteLogoUrl(version: string | null) {
+  return version ? `${apiBaseUrl}/public/site-logo?v=${encodeURIComponent(version)}` : null;
 }
 
 /** Public image URL, or null when the item has no image (AC-PUB-10). */

@@ -13,7 +13,8 @@ The admin app is private. Members and prospective members need a trustworthy, at
 In scope:
 - A separate public website app (`site/`), with no sign-in.
 - A public, read-only API that exposes only what the website shows.
-- Site settings managed by super admins: which campaign is featured, and contact details.
+- Site settings managed by super admins: which campaign is featured, contact details, and the organizer brand (name, subtitle, logo).
+- The organizer brand in the admin app too (sign-in page and sidebar), and the shared colour theme of both apps.
 
 Out of scope (see §9): participant self-service (sign-in, viewing own payments), online sign-up or payment, multiple featured campaigns, a CMS for free-form pages, multiple languages.
 
@@ -22,7 +23,8 @@ Out of scope (see §9): participant self-service (sign-in, viewing own payments)
 - **P1. One featured campaign.** A super admin chooses at most one campaign to feature. Only the featured campaign's data is ever public. With no featured campaign, the site shows a "No lucky draw is being showcased right now" message and the contact details.
 - **P2. Winner privacy.** Winners are shown by first name and last initial (e.g. "Asha R.") and serial number. A single-word name shows as-is. Mobile, email, address, agent, payments and claim or delivery status are never public.
 - **P3. Separate app.** The website is its own app in the repository (`site/`), built and hosted separately from the admin app. It ships no admin code and sends no cookies.
-- **P4. Read-only, aggregated API.** The public API is one summary endpoint plus image endpoints, all `GET`, all unauthenticated, all limited to the featured campaign.
+- **P4. Read-only, aggregated API.** The public API is one summary endpoint plus image endpoints, all `GET`, all unauthenticated, all limited to the featured campaign. **Exception:** the organizer brand (name, subtitle and logo, AC-PUB-17) is public whether or not a campaign is featured. It is organizer identity, not campaign data, and is built from a fixed allow-list of three fields.
+- **P6. Organizer brand.** The organizer's logo, name and subtitle appear on the public site and in the admin app (sign-in page and sidebar), with "Lucky Draw" as a small label. Both apps share one fixed colour theme taken from the logo: leaf green as the primary colour, saffron gold for highlights, and crimson only as an accent. Errors keep a distinct terracotta danger colour. The palette is fixed in code (AC-THM-1..4 in `openspec/specs/visual-theme/spec.md`).
 - **P5. Content.** The site has: a hero with the next draw and a live countdown, headline figures, upcoming draws, the prizes of every draw, complimentary gifts, recent winners, past draw results, how it works, and contact / join details.
 
 ## 3. Glossary
@@ -40,17 +42,21 @@ Out of scope (see §9): participant self-service (sign-in, viewing own payments)
 | Field | Rules |
 |---|---|
 | `featuredCampaignId` | Optional campaign. Null means nothing is featured. |
-| `organizerName` | Optional, up to 120 characters. Shown as the site's organiser / brand line. |
+| `organizerName` | Optional, up to 120 characters. Shown as the site's organiser / brand line, and as the brand name in the admin app (P6). |
+| `organizerSubtitle` | Optional, up to 120 characters. Second brand line (e.g. "South Kerala Diocese"). Hidden when empty. |
+| `logoUpdatedAt` | Set by the server when the logo is uploaded, null when there is none. The logo's version (the `?v=` cache key). Never set through the settings form. |
 | `contactPhone` | Optional, 7–15 digits with an optional leading `+`; spaces and dashes are removed. |
 | `whatsappNumber` | Optional, same format as `contactPhone`. Shown as a "Chat on WhatsApp" link. |
 | `contactEmail` | Optional, a valid email up to 160 characters. |
 | `joinNote` | Optional, up to 600 characters, plain text. How to join (e.g. "Contact your area agent or call us"). |
 | `updatedAt` | Set by the database. |
-| `updatedByAdminId` | The super admin who last saved. |
+| `updatedByAdminId` | The super admin who last saved the settings or the logo. |
+
+`SiteLogo` — a single row (id = 1) holding the organizer logo's bytes, type and size. It is kept apart from `SiteSettings` so settings reads never load the image. The upload rules match prize images: JPG, PNG or WebP identified by contents, at most 2 MB.
 
 ## 5. Acceptance criteria
 
-- AC-PUB-1: A super admin can open **Public website** in the admin app, choose the featured campaign (or none), and edit the organiser name, phone, WhatsApp number, email and join note, with the validation in §4. Agents cannot see the screen or call its API (403). **Built**
+- AC-PUB-1: A super admin can open **Public website** in the admin app, choose the featured campaign (or none), and edit the organiser name and subtitle, the organizer logo, phone, WhatsApp number, email and join note, with the validation in §4. Agents cannot see the screen or call its API (403). **Built**
 - AC-PUB-2: Saved settings appear on the public site within a minute (public responses are cached for at most 60 seconds). **Built**
 - AC-PUB-3: The public summary contains only the featured campaign: name, per-draw amount, total amount, number of draws, duration, status, member count, and headline figures (draws completed, winners so far, prizes in total). No other campaign is reachable through the public API. **Built**
 - AC-PUB-4: Every draw of the featured campaign is listed with its number, scheduled date and time, status (`Upcoming`, `Happening now` when in progress, `Results soon` when its time has passed but it has not started, `Completed`), and number of prizes. **Built**
@@ -64,6 +70,13 @@ Out of scope (see §9): participant self-service (sign-in, viewing own payments)
 - AC-PUB-12: Contact / join shows the join note and only the contact details that are set: phone as a `tel:` link, WhatsApp as a `https://wa.me/` link, email as a `mailto:` link. The section is hidden when nothing is set. **Built**
 - AC-PUB-13: The site works without signing in, is responsive from 360 px phones to desktops, meets basic accessibility (landmarks, headings, alt text, visible focus, reduced motion respected), and refreshes its data every 60 seconds so a countdown that reaches zero and newly drawn winners appear without a reload. **Built**
 - AC-PUB-14: If the API cannot be reached, the site shows a friendly "We could not load the latest draw details" message with a Retry button instead of a blank page. **Built**
+- AC-PUB-15: A super admin can set an optional organiser subtitle (up to 120 characters; blank clears it) next to the organiser name. Agents get 403. **Built**
+- AC-PUB-16: A super admin can upload, replace and remove the organizer logo (JPG, PNG or WebP by contents, at most 2 MB; `INVALID_IMAGE` 415, `IMAGE_TOO_LARGE` 413). Saving the other settings never changes the logo. Agents get 403, and callers with no session get 401. **Built**
+- AC-PUB-17: Anyone can read the organizer name, subtitle and logo version (`GET /public/brand`) and download the logo (`GET /public/site-logo`, `Cache-Control: public`, 404 when none), whether or not a campaign is featured. `GET /public/site` also carries the subtitle and logo version. No admin data is exposed. **Built**
+- AC-PUB-18: The admin app's sign-in page (desktop and mobile) and sidebar show the logo, organiser name, subtitle and a "Lucky Draw" label for super admins and agents alike. A super admin's own sidebar updates as soon as they save. Long names stay within the sidebar, with the full text as the accessible name. **Built**
+- AC-PUB-19: The public site shows the logo with the name in the header and footer, and the logo with the name and subtitle in the hero, including the no-featured-campaign view. The logo's alt text names the organizer. **Built**
+- AC-PUB-20: Fallbacks: with no logo, or if it fails to load, both apps show the default ticket mark. With no name they show "Lucky Draw". With no subtitle the line is hidden. If the brand cannot be fetched, signing in still works. **Built**
+- AC-PUB-21: Both apps use "<organiser name> | Lucky Draw" as the page title and the logo as the favicon when these are set. Otherwise they keep their default title and icon. **Built**
 
 ## 6. API
 
@@ -74,20 +87,25 @@ Public (no authentication, mounted before the session check, no cookies needed):
 | GET | /public/site | Everything the site shows (AC-PUB-3..8, 11, 12): `{ settings, campaign \| null, stats, draws, nextDraw, prizes, complimentaryOptions, recentWinners, pastResults }`. `Cache-Control: public, max-age=60`. |
 | GET | /public/prizes/:id/image | A featured campaign's prize image (AC-PUB-10). |
 | GET | /public/complimentary-options/:id/image | A featured campaign's complimentary option image (AC-PUB-10). |
+| GET | /public/brand | `{ organizerName, organizerSubtitle, logoUpdatedAt }` (AC-PUB-17). Public even with no featured campaign (P4 exception). `Cache-Control: public, max-age=60`. |
+| GET | /public/site-logo | The organizer logo (AC-PUB-17). `Cache-Control: public, max-age=86400`, cache-busted by `?v=logoUpdatedAt`; 404 when none. |
 
 Super admin:
 
 | Method | Path | Purpose |
 |---|---|---|
 | GET | /site-settings | Current settings (defaults when never saved). |
-| PUT | /site-settings | Save settings (AC-PUB-1). `VALIDATION_ERROR` with field details; unknown campaign → `CAMPAIGN_NOT_FOUND`. |
+| PUT | /site-settings | Save settings (AC-PUB-1, AC-PUB-15). `VALIDATION_ERROR` with field details; unknown campaign → `CAMPAIGN_NOT_FOUND`. Never changes the logo. |
+| PUT | /site-settings/logo | Upload or replace the organizer logo; the raw image is the request body (AC-PUB-16). Returns `{ settings }`. |
+| DELETE | /site-settings/logo | Remove the organizer logo (AC-PUB-16). Returns `{ settings }`. |
 
 `/public/*` allows any browser origin (it is read-only and uses no cookies), so the site can be hosted on any domain. The signed-in API keeps its own allow-list: `CORS_ORIGIN` may list several origins, separated by commas.
 
 ## 7. Screens
 
-- **Admin → Public website** (super admin only, in the sidebar): featured campaign selector (None + every campaign with its status), contact fields, join note with a character count, Save, a success message, and an **Open public website** link (`VITE_SITE_URL`).
-- **Public site** (one page, section links in the header, port 5180 in development): hero (campaign name, organiser, next draw and countdown, "See the prizes" and "How to join" buttons, and a spotlight of the top prize of the next draw that has prizes — or the latest winner when no upcoming draw has prizes yet), figures strip, draw calendar, prizes by draw (opening on the next draw with prizes), complimentary gifts, recent winners, past results, how it works, contact / join, footer.
+- **Admin → Public website** (super admin only, in the sidebar): featured campaign selector (None + every campaign with its status), organiser name and subtitle, organizer logo (preview, upload / replace / remove), contact fields, join note with a character count, Save, a success message, and an **Open public website** link (`VITE_SITE_URL`).
+- **Admin sign-in and sidebar**: the brand block (logo, organiser name, subtitle, "Lucky Draw" label), falling back to the ticket mark and "Lucky Draw" (AC-PUB-18, AC-PUB-20).
+- **Public site** (one page, section links in the header with the organizer logo, port 5180 in development): hero (organizer logo, name and subtitle, campaign name, next draw and countdown, "See the prizes" and "How to join" buttons, and a spotlight of the top prize of the next draw that has prizes — or the latest winner when no upcoming draw has prizes yet), figures strip, draw calendar, prizes by draw (opening on the next draw with prizes), complimentary gifts, recent winners, past results, how it works, contact / join, footer.
 
 ## 8. Non-functional
 

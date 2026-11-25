@@ -11,7 +11,8 @@ const statusLabels = { SCHEDULED: 'Scheduled', IN_PROGRESS: 'In progress', COMPL
 
 function statusPill(draw: DrawSchedule, due: boolean) {
   if (draw.status === 'COMPLETED') return { tone: 'ready', label: `Completed${draw.executionMode ? ` · ${modeLabels[draw.executionMode]}` : ''}` };
-  if (draw.status === 'IN_PROGRESS') return { tone: 'due', label: `In progress · Round ${draw.roundsCompleted ?? 0}/${draw.totalRounds ?? 0}` };
+  // AC-THM-2: a draw being run is a live cue, so it takes the crimson accent.
+  if (draw.status === 'IN_PROGRESS') return { tone: 'live', label: `In progress · Round ${draw.roundsCompleted ?? 0}/${draw.totalRounds ?? 0}` };
   if (draw.status === 'CANCELLED') return { tone: 'waiting', label: 'Cancelled' };
   if (due) return { tone: 'due', label: 'Ready to start' };
   return { tone: 'waiting', label: `In ${Math.ceil((new Date(draw.scheduledAt).getTime() - Date.now()) / 86_400_000)} days` };

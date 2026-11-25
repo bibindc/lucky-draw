@@ -66,7 +66,8 @@ Routers mounted on the shared `/api/v1` prefix must guard each route individuall
 | GET/POST | /agents | Super-admin list/search and create agents |
 | PATCH | /agents/:id | Super-admin edit profile or activate/deactivate agent |
 | POST | /campaigns | Create campaign with draws |
-| GET | /campaigns, /campaigns/:id | List/detail |
+| GET | /campaigns, /campaigns/:id | List/detail; the detail includes `structureLock { locked, reasons }` with reasons `PAYMENTS_EXIST`, `PAYMENT_REQUESTS_PENDING`, `DRAWS_STARTED` (AC-CAM-13) |
+| PATCH | /campaigns/:id | Super-admin edit of `name`, `durationMonths`, and while unlocked `drawCount`, `perDrawAmountPaise`, `totalAmountPaise`; `draws` (full schedule) is required exactly when `drawCount` changes. All or nothing; `409 CAMPAIGN_STRUCTURE_LOCKED` or `409 DRAW_HAS_PRIZES` (`details.drawNumbers`) (AC-CAM-10..15) |
 | GET | /campaigns/:id/draws | Draw schedule and status |
 | GET | /campaigns/:id/dashboard | Super-admin overview summary: progress, metrics, next 3 scheduled draws with eligibility, recent activity |
 | PATCH | /draws/:id | Edit date/time, prize count (SCHEDULED only) |
@@ -104,6 +105,8 @@ Routers mounted on the shared `/api/v1` prefix must guard each route individuall
 
 Scheduled draw editing opens the row's date/time and prize-count inputs prefilled. Save calls `PATCH /draws/:id`; cancel discards local edits. Completed and cancelled draw rows do not expose edit controls. Validation errors remain visible beside the row without discarding the entered values.
 
+**Edit campaign (AC-CAM-16):** the campaign schedule heading has an **Edit campaign** button that opens a dialog prefilled from `GET /campaigns/:id`. Name and duration are always editable. Draw count, total and per-draw amounts are disabled while `structureLock.locked`, with the reasons in plain words. Changing the draw count shows a new schedule built with the AC-CAM-9 even spread from the current first draw (Asia/Kolkata wall-clock inputs, prize counts kept by position). Save calls `PATCH /campaigns/:id`, and on success refreshes the campaign, draws, dashboard and site-settings queries. Field errors appear beside their inputs.
+
 **Campaign dashboard (AC-DSH-1..7):** computed in `dashboard.service` with aggregate queries, never in the UI. Eligible for a draw = `DrawPayment` `PAID` for that draw and participant has no Winner (D5). Pending for the next draw = `NOT_PAID` for that draw and no Winner. Collection rate = `PAID` draw payments ÷ (`PAID` + `NOT_PAID` on `SCHEDULED` draws). Prize stock sums `totalQuantity`/`assignedQuantity` over prizes with a `drawId`; prizes with null `drawId` are reported as `unassignedPrizeCount`. Activity merges the latest participants (`createdAt`), payment transactions (`createdAt`, plus `voidedAt` for voids), winners (`createdAt`) and claim updates (`claimUpdatedAt`), sorted newest first, limited to 6. The response carries ISO timestamps; the UI formats them in Asia/Kolkata and as relative times.
 
 **Session handling (US-12):** the browser cannot read the httpOnly cookie, so the server is the only place a session ends. Sign out calls `POST /auth/logout`; a `401` reply counts as success (already signed out), while a network failure keeps the user signed in and shows an error. On success the client clears the whole query cache, then sets the session to signed-out with the sign-out notice. Every API helper attaches the HTTP status to its errors; one query-cache and mutation-cache error handler treats any `401` from a signed-in request as an ended session: it clears the cache and shows the sign-in screen with the expiry notice. `GET /auth/me` answering `401` simply means "not signed in" and shows sign-in without a notice.
@@ -136,5 +139,5 @@ Render static site:            public website (site/)  --HTTPS-->  /api/v1/publi
 ## Module specs
 - Agents: [`04-agent-module.md`](04-agent-module.md) is authoritative for agent accounts, sign-in, permissions and agent scoping. The agent rows above summarise it.
 - Complimentary prizes: [`05-complimentary-module.md`](05-complimentary-module.md) is authoritative for complimentary options, eligibility, choices and delivery, including its tables (`ComplimentaryOption`, `ComplimentaryChoice`), API and error codes.
-- Public website: [`07-public-website.md`](07-public-website.md) is authoritative for the public showcase site (`site/` app), `SiteSettings`, the unauthenticated `/public/*` API and what it may expose.
+- Public website: [`07-public-website.md`](07-public-website.md) is authoritative for the public showcase site (`site/` app), `SiteSettings`, the unauthenticated `/public/*` API and what it may expose. That includes the organizer brand (name, subtitle, logo) shown in both apps, and the fixed colour theme they share (P6).
 - Agent approvals: [`06-agent-approvals-module.md`](06-agent-approvals-module.md) is authoritative for agents' change requests and their approval (`ApprovalRequest`, `PaymentTransaction.collectedByAgentId`), API and error codes.
