@@ -53,6 +53,13 @@ describe('admin authentication routes', () => {
     expect(response.body.error.code).toBe('UNAUTHORIZED');
   });
 
+  it('AC-CAM-10: rejects an unauthenticated campaign edit', async () => {
+    const response = await request(app).patch('/api/v1/campaigns/00000000-0000-4000-8000-000000000001').send({ name: 'Renamed' });
+
+    expect(response.status).toBe(401);
+    expect(response.body.error.code).toBe('UNAUTHORIZED');
+  });
+
   it('returns the current admin for a valid session', async () => {
     const passwordHash = await hashPassword(password);
     adminFindUnique

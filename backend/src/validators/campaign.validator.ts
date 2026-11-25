@@ -31,46 +31,65 @@ export const createCampaignSchema = z
       });
     }
 
-    const firstDate = campaign.draws[0]?.scheduledAt;
-    if (!firstDate) return;
-
-    const latestDate = addUtcMonths(firstDate, campaign.durationMonths);
-    const seenDates = new Set<number>();
-
-    campaign.draws.forEach((draw, index) => {
-      const timestamp = draw.scheduledAt.getTime();
-      if (timestamp <= Date.now()) {
-        context.addIssue({
-          code: 'custom',
-          path: ['draws', index, 'scheduledAt'],
-          message: 'Draw date and time must be in the future.',
-        });
-      }
-      if (seenDates.has(timestamp)) {
-        context.addIssue({
-          code: 'custom',
-          path: ['draws', index, 'scheduledAt'],
-          message: 'Draw dates and times must be unique.',
-        });
-      }
-      seenDates.add(timestamp);
-
-      if (index > 0 && timestamp <= campaign.draws[index - 1].scheduledAt.getTime()) {
-        context.addIssue({
-          code: 'custom',
-          path: ['draws', index, 'scheduledAt'],
-          message: 'Draws must be scheduled in chronological order.',
-        });
-      }
-      if (timestamp > latestDate.getTime()) {
-        context.addIssue({
-          code: 'custom',
-          path: ['draws', index, 'scheduledAt'],
-          message: 'Draw date must fall within the campaign duration.',
-        });
-      }
-    });
+    scheduleIssues(campaign.draws, campaign.durationMonths).forEach((issue) => context.addIssue({ code: 'custom', ...issue }));
   });
+
+// Field-level shape of a campaign edit (AC-CAM-11..15). Rules that depend on the stored campaign
+// (amount totals, schedule length, lock state) are checked by the campaign service.
+export const updateCampaignSchema = z
+  .object({
+    name: z.string().trim().min(1, 'Campaign name is required.'),
+    durationMonths: z.number().int().min(1),
+    drawCount: z.number().int().min(1),
+    totalAmountPaise: z.number().int().positive(),
+    perDrawAmountPaise: z.number().int().positive(),
+    draws: z.array(drawInputSchema).min(1),
+  })
+  .partial()
+  .refine((data) => Object.values(data).some((value) => value !== undefined), 'Provide at least one campaign field to update.');
+
+export type UpdateCampaignInput = z.infer<typeof updateCampaignSchema>;
+
+export type ScheduleIssue ={ path: (string | number)[]; message: string };
+
+/**
+ * AC-CAM-4 checks on a draw schedule ordered by draw number: unique, chronological and within
+ * `durationMonths` of the first draw. New schedules must also be in the future; pass
+ * `requireFuture: false` to re-check stored draws against a new duration (AC-CAM-12).
+ */
+export function scheduleIssues(
+  draws: { scheduledAt: Date }[],
+  durationMonths: number,
+  { requireFuture = true }: { requireFuture?: boolean } = {},
+): ScheduleIssue[] {
+  const firstDate = draws[0]?.scheduledAt;
+  if (!firstDate) return [];
+
+  const latestDate = addUtcMonths(firstDate, durationMonths);
+  const seenDates = new Set<number>();
+  const issues: ScheduleIssue[] = [];
+
+  draws.forEach((draw, index) => {
+    const path = ['draws', index, 'scheduledAt'];
+    const timestamp = draw.scheduledAt.getTime();
+    if (requireFuture && timestamp <= Date.now()) {
+      issues.push({ path, message: 'Draw date and time must be in the future.' });
+    }
+    if (seenDates.has(timestamp)) {
+      issues.push({ path, message: 'Draw dates and times must be unique.' });
+    }
+    seenDates.add(timestamp);
+
+    if (index > 0 && timestamp <= draws[index - 1].scheduledAt.getTime()) {
+      issues.push({ path, message: 'Draws must be scheduled in chronological order.' });
+    }
+    if (timestamp > latestDate.getTime()) {
+      issues.push({ path, message: 'Draw date must fall within the campaign duration.' });
+    }
+  });
+
+  return issues;
+}
 
 export const updateDrawSchema = z
   .object({

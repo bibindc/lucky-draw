@@ -1,9 +1,10 @@
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
+import { CampaignRuleError, campaignStructureLock, updateCampaign as applyCampaignUpdate } from '../services/campaign.service';
 import { getCampaignDashboard } from '../services/dashboard.service';
 import { drawEligibilityWhere } from '../services/eligibility';
-import { addUtcMonths, createCampaignSchema, updateDrawSchema } from '../validators/campaign.validator';
+import { addUtcMonths, createCampaignSchema, updateCampaignSchema, updateDrawSchema } from '../validators/campaign.validator';
 
 function validationError(response: Response, issues: unknown) {
   return response.status(400).json({
@@ -80,7 +81,28 @@ export async function getCampaign(request: Request, response: Response) {
   });
   if (!campaign) return notFound(response, 'Campaign');
 
-  return response.json({ campaign });
+  const structureLock = await campaignStructureLock(campaign.id);
+  return response.json({ campaign: { ...campaign, structureLock } });
+}
+
+export async function updateCampaign(request: Request, response: Response) {
+  const id = readId(request, response);
+  if (!id) return;
+  const parsed = updateCampaignSchema.safeParse(request.body);
+  if (!parsed.success) return validationError(response, parsed.error.issues);
+
+  try {
+    const campaign = await applyCampaignUpdate(id, parsed.data);
+    const structureLock = await campaignStructureLock(campaign.id);
+    return response.json({ campaign: { ...campaign, structureLock } });
+  } catch (error) {
+    if (!(error instanceof CampaignRuleError)) throw error;
+    if (error.code === 'NOT_FOUND') return notFound(response, 'Campaign');
+    if (error.code === 'VALIDATION_ERROR') return validationError(response, error.details);
+    return response.status(error.status).json({
+      error: { code: error.code, message: error.message, details: error.details },
+    });
+  }
 }
 
 export async function getCampaignDraws(request: Request, response: Response) {

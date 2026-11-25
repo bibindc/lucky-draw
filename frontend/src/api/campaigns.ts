@@ -99,9 +99,19 @@ export type Campaign = {
   status: 'ACTIVE' | 'COMPLETED' | 'ARCHIVED';
   draws?: DrawSchedule[];
   _count?: { participants: number; draws: number; prizes: number };
+  /** Present on the campaign detail (AC-CAM-13). */
+  structureLock?: StructureLock;
 };
 
-export type NewCampaign = Omit<Campaign, 'id' | 'status' | 'draws' | '_count'> & {
+export type StructureLockReason = 'PAYMENTS_EXIST' | 'PAYMENT_REQUESTS_PENDING' | 'DRAWS_STARTED';
+export type StructureLock = { locked: boolean; reasons: StructureLockReason[] };
+
+/** A campaign edit (AC-CAM-11..15); send `draws` only with a changed draw count. */
+export type CampaignChanges = Partial<Omit<NewCampaign, 'draws'>> & {
+  draws?: Pick<DrawSchedule, 'scheduledAt' | 'prizeCount'>[];
+};
+
+export type NewCampaign = Omit<Campaign, 'id' | 'status' | 'draws' | '_count' | 'structureLock'> & {
   draws: DrawSchedule[];
 };
 
@@ -157,6 +167,14 @@ export async function patchDraw(
     body: JSON.stringify(changes),
   });
   return body.draw;
+}
+
+export async function patchCampaign(id: string, changes: CampaignChanges): Promise<Campaign> {
+  const body = await request<{ campaign: Campaign }>(`/campaigns/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(changes),
+  });
+  return body.campaign;
 }
 
 export async function createCampaign(campaign: NewCampaign): Promise<Campaign> {
