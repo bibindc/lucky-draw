@@ -130,7 +130,7 @@ As a super admin, when a draw is held manually (offline), I want to record each 
 - AC-MDR-3: In each manual round the admin chooses the prize being drawn and the participant who was drawn offline, from the current eligible pool (searchable by serial number, name, agent and contact). The server rejects anyone outside the pool with `INELIGIBLE_WINNER`, and a prize from another draw or without units with `PRIZE_UNAVAILABLE`.
 - AC-MDR-4: Manual rounds follow the same rules as automatic rounds: one winner and one prize per round, rounds fixed at start, round conflict protection, effects in the same transaction, no early finish (AC-DRW-3, AC-DRW-5..11).
 - AC-MDR-5: Each manual round shows the chosen prize and participant for confirmation before it is saved; once saved it is immutable.
-- AC-MDR-6: Draw results and the draw list show the mode (`Automatic` or `Manual`). A manual result also shows when it was held, who conducted it, the method, venue, witnesses, notes and evidence reference. Every round shows who recorded it and when. The Winners list shows the mode for each winner's draw.
+- AC-MDR-6: The draw result and the draw room show the mode (`Automatic` or `Manual`). A manual result also shows when it was held, who conducted it, the method, venue, witnesses, notes and evidence reference. Every round shows who recorded it and when. Lists and reports do not show the mode: not the draw list, the Winners list, the winners export or the public website (AC-DMV-1..4, `openspec/specs/draw-mode-visibility/spec.md`).
 
 ## US-7 Manage winners and winnings
 - AC-WIN-1: Admin can view winners per draw and the prize each won.
@@ -140,7 +140,7 @@ As a super admin, when a draw is held manually (offline), I want to record each 
 - AC-WIN-5: Winners are excluded from future draws except the final (bumper) draw (see AC-DRW-6, D2).
 - AC-WIN-6: From the Winners screen, a super admin can export the selected campaign's winners list as Excel (`.xlsx`) or PDF.
 - AC-WIN-7: The export contains every winner matching the filters currently applied (draw, claim status). With no filters it contains every winner in the campaign. Rows are ordered by draw number, then the order winners were drawn.
-- AC-WIN-8: Each row shows draw number, date the draw was held, draw mode (Automatic/Manual), position drawn, participant serial number, winner name, agent, email, mobile, prize name, prize rank, prize value, claim/delivery status, claim last updated, and claim note. Dates use Asia/Kolkata and amounts use INR (Excel stores prize value as a numeric rupee amount; blank when the prize has no value).
+- AC-WIN-8: Each row shows draw number, date the draw was held, position drawn, participant serial number, winner name, agent, email, mobile, prize name, prize rank, prize value, claim/delivery status, claim last updated, and claim note. Dates use Asia/Kolkata and amounts use INR (Excel stores prize value as a numeric rupee amount; blank when the prize has no value).
 - AC-WIN-9: Every export identifies the campaign, the filters applied (or "All winners"), the number of winners, totals per claim status, the total prize value, and when it was generated.
 - AC-WIN-10: Export actions are disabled while the list is loading, while an export is in progress, or when no winners match. An export failure shows an error message and leaves the list unchanged.
 

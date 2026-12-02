@@ -33,6 +33,8 @@ export type PublicWinner = {
   drawnAt: string;
 };
 
+export type CommitteeMember = { role: string; name: string; phone: string };
+
 export type PublicSite = {
   contact: {
     organizerName: string | null;
@@ -44,6 +46,10 @@ export type PublicSite = {
     contactEmail: string | null;
     joinNote: string | null;
   };
+  /** Committee contacts in the saved order, public with or without a featured campaign (AC-PUB-25). */
+  committee: CommitteeMember[];
+  /** Scheme rules in the saved order; empty when no campaign is featured (AC-PUB-25). */
+  rules: string[];
   campaign: {
     name: string;
     status: string;
@@ -64,7 +70,7 @@ export type PublicSite = {
   nextDraw: Omit<PublicDraw, 'prizes'> | null;
   complimentaryOptions: { id: string; name: string; description: string | null; valuePaise: number | null; imageUpdatedAt: string | null }[];
   recentWinners: PublicWinner[];
-  pastResults: { drawNumber: number; scheduledAt: string; heldAt: string | null; mode: 'AUTOMATIC' | 'MANUAL' | null; winners: PublicWinner[] }[];
+  pastResults: { drawNumber: number; scheduledAt: string; heldAt: string | null; winners: PublicWinner[] }[];
 };
 
 export const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:4000/api/v1';

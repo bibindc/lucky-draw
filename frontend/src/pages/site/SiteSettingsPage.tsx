@@ -1,21 +1,28 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, ExternalLink, Globe, ShieldCheck, TicketCheck } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, ExternalLink, Globe, Plus, ShieldCheck, TicketCheck, Trash2 } from 'lucide-react';
 import { listCampaigns } from '../../api/campaigns';
 import { imageProblem } from '../../api/images';
 import {
   brandQueryKey,
   getSiteSettings,
+  maxCommitteeMembers,
+  maxRuleLength,
+  maxRules,
   publicSiteUrl,
   removeSiteLogo,
   saveSiteSettings,
   siteLogoUrl,
   uploadSiteLogo,
+  type CommitteeMember,
   type SiteSettings,
   type SiteSettingsInput,
 } from '../../api/site';
 
-type Form = Record<keyof SiteSettingsInput, string>;
+type TextField = Exclude<keyof SiteSettingsInput, 'schemeRules' | 'committeeMembers'>;
+type Form = Record<TextField, string> & { schemeRules: string[]; committeeMembers: CommitteeMember[] };
+/** Server field messages keyed by issue path, e.g. "contactEmail", "schemeRules.3", "committeeMembers.1.phone". */
+type Errors = Record<string, string>;
 const toForm = (settings: SiteSettings): Form => ({
   featuredCampaignId: settings.featuredCampaignId ?? '',
   organizerName: settings.organizerName ?? '',
@@ -24,14 +31,99 @@ const toForm = (settings: SiteSettings): Form => ({
   whatsappNumber: settings.whatsappNumber ?? '',
   contactEmail: settings.contactEmail ?? '',
   joinNote: settings.joinNote ?? '',
+  schemeRules: [...(settings.schemeRules ?? [])],
+  committeeMembers: (settings.committeeMembers ?? []).map((member) => ({ ...member })),
 });
 
 const joinNoteLimit = 600;
 
 /** Field messages from a VALIDATION_ERROR's Zod issues. */
-function fieldErrors(details: unknown): Partial<Record<keyof Form, string>> {
+function fieldErrors(details: unknown): Errors {
   if (!Array.isArray(details)) return {};
-  return Object.fromEntries(details.map((issue: { path?: unknown[]; message?: string }) => [String(issue.path?.[0] ?? ''), issue.message ?? 'Check this field.']));
+  return Object.fromEntries(details.map((issue: { path?: unknown[]; message?: string }) => [(issue.path ?? []).join('.'), issue.message ?? 'Check this field.']));
+}
+
+/** A copy of the list with item `index` moved one place up (-1) or down (+1). */
+function moved<T>(list: T[], index: number, step: -1 | 1): T[] {
+  const target = index + step;
+  if (target < 0 || target >= list.length) return list;
+  const next = [...list];
+  [next[index], next[target]] = [next[target], next[index]];
+  return next;
+}
+
+function RowControls({ label, index, count, onMove, onRemove }: { label: string; index: number; count: number; onMove: (step: -1 | 1) => void; onRemove: () => void }) {
+  return (
+    <div className="site-list-controls">
+      <button aria-label={`Move ${label} up`} className="quiet-button" disabled={index === 0} onClick={() => onMove(-1)} type="button"><ArrowUp size={13} /></button>
+      <button aria-label={`Move ${label} down`} className="quiet-button" disabled={index === count - 1} onClick={() => onMove(1)} type="button"><ArrowDown size={13} /></button>
+      <button aria-label={`Remove ${label}`} className="quiet-button" onClick={onRemove} type="button"><Trash2 size={13} /></button>
+    </div>
+  );
+}
+
+/** AC-PUB-24: ordered scheme rules, saved with the other settings. */
+function RulesEditor({ rules, errors, onChange }: { rules: string[]; errors: Errors; onChange: (rules: string[]) => void }) {
+  return (
+    <div className="site-settings-fields site-list-editor">
+      {rules.length === 0 && <p className="field-help site-settings-wide">No rules yet. The public website shows the rules section once you add one.</p>}
+      <ol className="site-list site-settings-wide">
+        {rules.map((rule, index) => {
+          const error = errors[`schemeRules.${index}`];
+          return (
+            <li className="site-list-row" key={index}>
+              <label>Rule {index + 1} <span className="optional-label">{rule.length}/{maxRuleLength}</span>
+                <textarea aria-invalid={Boolean(error)} aria-label={`Rule ${index + 1}`} maxLength={maxRuleLength} onChange={(event) => onChange(rules.map((item, at) => (at === index ? event.target.value : item)))} rows={2} value={rule} />
+                {error && <small className="field-error">{error}</small>}
+              </label>
+              <RowControls count={rules.length} index={index} label={`rule ${index + 1}`} onMove={(step) => onChange(moved(rules, index, step))} onRemove={() => onChange(rules.filter((_, at) => at !== index))} />
+            </li>
+          );
+        })}
+      </ol>
+      {errors.schemeRules && <small className="field-error site-settings-wide">{errors.schemeRules}</small>}
+      <div className="site-settings-wide site-list-footer">
+        <button className="quiet-button site-list-add" disabled={rules.length >= maxRules} onClick={() => onChange([...rules, ''])} type="button"><Plus size={13} /> Add rule</button>
+        <small className="field-help">{rules.length}/{maxRules} rules</small>
+      </div>
+    </div>
+  );
+}
+
+/** AC-PUB-24: ordered committee contacts, saved with the other settings. */
+function CommitteeEditor({ members, errors, onChange }: { members: CommitteeMember[]; errors: Errors; onChange: (members: CommitteeMember[]) => void }) {
+  const edit = (index: number, key: keyof CommitteeMember, value: string) => onChange(members.map((member, at) => (at === index ? { ...member, [key]: value } : member)));
+  const input = (index: number, key: keyof CommitteeMember, label: string, props: { maxLength?: number; inputMode?: 'tel'; placeholder?: string }) => {
+    const error = errors[`committeeMembers.${index}.${key}`];
+    return (
+      <label>{label}
+        <input aria-invalid={Boolean(error)} aria-label={`Member ${index + 1} ${label.toLowerCase()}`} onChange={(event) => edit(index, key, event.target.value)} value={members[index][key]} {...props} />
+        {error && <small className="field-error">{error}</small>}
+      </label>
+    );
+  };
+  return (
+    <div className="site-settings-fields site-list-editor">
+      {members.length === 0 && <p className="field-help site-settings-wide">No committee members yet. Each one shows on the public website with a tap-to-call number.</p>}
+      <ol className="site-list site-settings-wide">
+        {members.map((_, index) => (
+          <li className="site-list-row" key={index}>
+            <div className="site-member-fields">
+              {input(index, 'role', 'Role', { maxLength: 60, placeholder: 'e.g. Convener' })}
+              {input(index, 'name', 'Name', { maxLength: 80, placeholder: 'e.g. Liju S. Raj' })}
+              {input(index, 'phone', 'Phone', { inputMode: 'tel', placeholder: '94978 75494' })}
+            </div>
+            <RowControls count={members.length} index={index} label={`member ${index + 1}`} onMove={(step) => onChange(moved(members, index, step))} onRemove={() => onChange(members.filter((__, at) => at !== index))} />
+          </li>
+        ))}
+      </ol>
+      {errors.committeeMembers && <small className="field-error site-settings-wide">{errors.committeeMembers}</small>}
+      <div className="site-settings-wide site-list-footer">
+        <button className="quiet-button site-list-add" disabled={members.length >= maxCommitteeMembers} onClick={() => onChange([...members, { role: '', name: '', phone: '' }])} type="button"><Plus size={13} /> Add member</button>
+        <small className="field-help">{members.length}/{maxCommitteeMembers} members</small>
+      </div>
+    </div>
+  );
 }
 
 /** Upload, replace or remove the organizer logo right away, apart from the settings form (AC-PUB-16). */
@@ -100,7 +192,7 @@ export default function SiteSettingsPage() {
     },
   });
 
-  function update(field: keyof Form, value: string) {
+  function update<K extends keyof Form>(field: K, value: Form[K]) {
     setForm((current) => current && { ...current, [field]: value });
     setSaved(false);
   }
@@ -117,12 +209,14 @@ export default function SiteSettingsPage() {
       whatsappNumber: blank(form.whatsappNumber),
       contactEmail: blank(form.contactEmail),
       joinNote: blank(form.joinNote),
+      schemeRules: form.schemeRules.map((rule) => rule.trim()),
+      committeeMembers: form.committeeMembers.map(({ role, name, phone }) => ({ role: role.trim(), name: name.trim(), phone: phone.trim() })),
     });
   }
 
   const errors = saveMutation.isError ? fieldErrors((saveMutation.error as { details?: unknown }).details) : {};
   const featured = campaignsQuery.data?.find((campaign) => campaign.id === form?.featuredCampaignId);
-  const field = (name: keyof Form, label: string, props: { type?: string; inputMode?: 'tel' | 'email'; placeholder?: string; maxLength?: number } = {}) => (
+  const field = (name: TextField, label: string, props: { type?: string; inputMode?: 'tel' | 'email'; placeholder?: string; maxLength?: number } = {}) => (
     <label>{label} <span className="optional-label">OPTIONAL</span>
       <input aria-invalid={Boolean(errors[name])} aria-label={label} onChange={(event) => update(name, event.target.value)} value={form?.[name] ?? ''} {...props} />
       {errors[name] && <small className="field-error">{errors[name]}</small>}
@@ -168,6 +262,12 @@ export default function SiteSettingsPage() {
               </label>
             </div>
 
+            <div className="participant-panel-heading"><h2>Rules of the scheme</h2></div>
+            <RulesEditor errors={errors} onChange={(rules) => update('schemeRules', rules)} rules={form.schemeRules} />
+
+            <div className="participant-panel-heading"><h2>Committee contacts</h2></div>
+            <CommitteeEditor errors={errors} members={form.committeeMembers} onChange={(members) => update('committeeMembers', members)} />
+
             {saveMutation.isError && <p className="payment-error site-settings-message" role="alert">{saveMutation.error.message}</p>}
             {saved && <p className="site-settings-saved site-settings-message" role="status"><Check size={14} /> Saved. The public website shows the change within a minute.</p>}
             <div className="draw-confirm-actions site-settings-actions">
@@ -185,7 +285,8 @@ export default function SiteSettingsPage() {
                 <li>Active complimentary gifts</li>
                 <li>Recent winners and past results</li>
                 <li>How it works, using the campaign’s amounts</li>
-                <li>Your organizer logo, name and contact details, and the join note</li>
+                <li>The rules of the scheme, once a campaign is featured</li>
+                <li>Your organizer logo, name and contact details, the join note and the committee with tap-to-call numbers</li>
               </ul>
               <p className="site-privacy"><ShieldCheck size={15} /><span>Winners appear as first name and last initial with their serial number (e.g. “Asha R. · #1042”). Phone numbers, emails, addresses, agents and payments are never shown.</span></p>
             </div>

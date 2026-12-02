@@ -214,7 +214,6 @@ ul, ol { list-style: none; }
 .result-item summary::-webkit-details-marker { display: none; }
 .result-number { font-family: Manrope, sans-serif; font-size: 18px; font-weight: 800; }
 .result-date { color: var(--ink-soft); font-size: 14px; }
-.mode-chip { background: var(--green-100); border-radius: 999px; color: var(--green-800); font-size: 12px; font-weight: 700; padding: 3px 10px; }
 .result-count { color: var(--ink-faint); font-size: 14px; margin-left: auto; }
 .result-chevron { color: var(--ink-faint); transition: transform 180ms ease; }
 .result-item[open] .result-chevron { transform: rotate(180deg); }
@@ -246,6 +245,22 @@ ul, ol { list-style: none; }
 .contact-link svg { color: var(--gold-400); flex: 0 0 auto; }
 .contact-link span { display: flex; flex-direction: column; font-weight: 700; }
 .contact-link small { color: color-mix(in srgb, var(--white) 60%, transparent); font-size: 12px; font-weight: 600; }
+
+/* Rules of the scheme (AC-PUB-26) */
+.rules-list { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); counter-reset: rule; display: grid; gap: 0; list-style: none; margin: 0; padding: 8px 0; }
+.rules-list li { color: var(--ink); counter-increment: rule; font-size: 16px; line-height: 1.6; overflow-wrap: anywhere; padding: 14px 24px 14px 72px; position: relative; white-space: pre-line; }
+.rules-list li + li { border-top: 1px solid var(--line-soft); }
+.rules-list li::before { align-items: center; background: var(--gold-100); border-radius: 50%; color: var(--green-950); content: counter(rule); display: flex; font-family: Manrope, sans-serif; font-size: 14px; font-weight: 800; height: 30px; justify-content: center; left: 24px; position: absolute; top: 13px; width: 30px; }
+
+/* Committee (AC-PUB-27) */
+.committee { border-top: 1px solid color-mix(in srgb, var(--white) 16%, transparent); grid-column: 1 / -1; padding-top: 28px; }
+.committee h3 { color: var(--gold-400); font-size: 13px; font-weight: 800; letter-spacing: 1.4px; margin-bottom: 14px; text-transform: uppercase; }
+.committee-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); list-style: none; margin: 0; padding: 0; }
+.committee-card { background: color-mix(in srgb, var(--white) 8%, transparent); border: 1px solid color-mix(in srgb, var(--white) 18%, transparent); border-radius: 14px; color: var(--white); display: flex; flex-direction: column; gap: 4px; height: 100%; min-height: 44px; overflow-wrap: anywhere; padding: 14px 16px; text-decoration: none; transition: background 150ms ease; }
+.committee-card:hover { background: color-mix(in srgb, var(--white) 14%, transparent); }
+.committee-card small { color: color-mix(in srgb, var(--white) 60%, transparent); font-size: 12px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; }
+.committee-card strong { font-size: 16px; }
+.committee-card span { align-items: center; color: var(--gold-400); display: inline-flex; font-weight: 700; gap: 6px; margin-top: 2px; min-height: 24px; }
 
 /* Footer */
 .site-footer { background: var(--green-950); color: color-mix(in srgb, var(--white) 70%, transparent); margin-top: 96px; }
@@ -298,6 +313,9 @@ ul, ol { list-style: none; }
   .result-prize { grid-column: 2 / -1; text-align: left; }
   .result-count { margin-left: 0; }
   .contact-card { border-radius: 20px; padding: 28px 20px; }
+  .committee-grid { grid-template-columns: 1fr; }
+  .rules-list li { font-size: 15px; padding: 12px 16px 12px 58px; }
+  .rules-list li::before { left: 16px; top: 11px; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

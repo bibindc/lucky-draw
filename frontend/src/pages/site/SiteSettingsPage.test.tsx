@@ -18,7 +18,7 @@ vi.mock('../../api/site', async (importOriginal) => ({
   removeSiteLogo: vi.fn(),
 }));
 
-const empty = { featuredCampaignId: null, organizerName: null, organizerSubtitle: null, contactPhone: null, whatsappNumber: null, contactEmail: null, joinNote: null, logoUpdatedAt: null, updatedAt: null };
+const empty = { featuredCampaignId: null, organizerName: null, organizerSubtitle: null, contactPhone: null, whatsappNumber: null, contactEmail: null, joinNote: null, schemeRules: [] as string[], committeeMembers: [] as { role: string; name: string; phone: string }[], logoUpdatedAt: null, updatedAt: null };
 const logoVersion = '2026-11-25T08:56:35.000Z';
 
 function renderPage() {
@@ -56,7 +56,7 @@ describe('public website settings', () => {
     await user.click(screen.getByRole('button', { name: 'Save settings' }));
 
     expect(saveSiteSettings).toHaveBeenCalledWith({
-      featuredCampaignId: 'diwali', organizerName: 'Lakshmi Chits', organizerSubtitle: null, contactPhone: '+91 98765 43210', whatsappNumber: null, contactEmail: null, joinNote: 'Call us.',
+      featuredCampaignId: 'diwali', organizerName: 'Lakshmi Chits', organizerSubtitle: null, contactPhone: '+91 98765 43210', whatsappNumber: null, contactEmail: null, joinNote: 'Call us.', schemeRules: [], committeeMembers: [],
     });
     expect(await screen.findByRole('status')).toHaveTextContent('Saved. The public website shows the change within a minute.');
     expect(screen.getByLabelText('Phone')).toHaveValue('+919876543210');
@@ -102,6 +102,77 @@ describe('public website settings', () => {
     await user.click(screen.getByRole('button', { name: 'Save settings' }));
     expect(await screen.findByText('Use at most 120 characters.')).toBeInTheDocument();
     expect(screen.getByLabelText('Organiser subtitle')).toHaveAttribute('aria-invalid', 'true');
+  });
+});
+
+describe('rules and committee editors (AC-PUB-24)', () => {
+  const convener = { role: 'Convener', name: 'Liju S. Raj', phone: '9497875494' };
+  const accountant = { role: 'Accountant', name: 'Shijin R.', phone: '8281479919' };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(listCampaigns).mockResolvedValue([]);
+    vi.mocked(saveSiteSettings).mockImplementation(async (input) => ({ ...input, logoUpdatedAt: null, updatedAt: '2026-12-01T10:00:00.000Z' }));
+  });
+
+  it('AC-PUB-24 adds, reorders and removes rows, then saves them in one request', async () => {
+    vi.mocked(getSiteSettings).mockResolvedValue({ ...empty, organizerName: 'CSI Ayira', contactPhone: '9497875494', committeeMembers: [convener, accountant] });
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByRole('button', { name: 'Add rule' }));
+    await user.type(screen.getByLabelText('Rule 1'), 'Pay before 4:00 PM.');
+    expect(screen.getByText('19/400')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Add rule' }));
+    await user.type(screen.getByLabelText('Rule 2'), 'The committee decides.');
+    await user.click(screen.getByRole('button', { name: 'Move rule 2 up' }));
+    expect(screen.getByLabelText('Rule 1')).toHaveValue('The committee decides.');
+    expect(screen.getByRole('button', { name: 'Move rule 1 up' })).toBeDisabled();
+
+    await user.click(screen.getByRole('button', { name: 'Remove member 1' }));
+    expect(screen.getByLabelText('Member 1 name')).toHaveValue('Shijin R.');
+    await user.click(screen.getByRole('button', { name: 'Add member' }));
+    await user.type(screen.getByLabelText('Member 2 role'), 'Secretary');
+    await user.type(screen.getByLabelText('Member 2 name'), 'Shibu N. S.');
+    await user.type(screen.getByLabelText('Member 2 phone'), '94472 42632');
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+
+    expect(saveSiteSettings).toHaveBeenCalledTimes(1);
+    expect(saveSiteSettings).toHaveBeenCalledWith(expect.objectContaining({
+      organizerName: 'CSI Ayira',
+      contactPhone: '9497875494',
+      schemeRules: ['The committee decides.', 'Pay before 4:00 PM.'],
+      committeeMembers: [accountant, { role: 'Secretary', name: 'Shibu N. S.', phone: '94472 42632' }],
+    }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Saved.');
+  });
+
+  it('AC-PUB-24 disables adding at the limits', async () => {
+    vi.mocked(getSiteSettings).mockResolvedValue({ ...empty, schemeRules: Array.from({ length: 20 }, (_, i) => `Rule ${i}`), committeeMembers: Array(12).fill(convener) });
+    renderPage();
+    expect(await screen.findByRole('button', { name: 'Add rule' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Add member' })).toBeDisabled();
+  });
+
+  it('AC-PUB-24 shows a server error on the right row and keeps unsaved edits', async () => {
+    vi.mocked(getSiteSettings).mockResolvedValue({ ...empty, schemeRules: ['Rule one'], committeeMembers: [convener, accountant] });
+    vi.mocked(saveSiteSettings).mockRejectedValue(new CampaignApiError('Public website settings are invalid.', [
+      { path: ['committeeMembers', 1, 'phone'], message: 'Enter 7 to 15 digits, optionally starting with +.' },
+    ], 400));
+    const user = userEvent.setup();
+    renderPage();
+
+    const phone = await screen.findByLabelText('Member 2 phone');
+    await user.clear(phone);
+    await user.type(phone, '12ab');
+    await user.type(screen.getByLabelText('Rule 1'), ' edited');
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+
+    expect(await screen.findByText('Enter 7 to 15 digits, optionally starting with +.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Member 2 phone')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('Member 1 phone')).toHaveAttribute('aria-invalid', 'false');
+    expect(screen.getByLabelText('Member 2 phone')).toHaveValue('12ab');
+    expect(screen.getByLabelText('Rule 1')).toHaveValue('Rule one edited');
   });
 });
 

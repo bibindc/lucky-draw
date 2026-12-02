@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { recordPaymentSchema } from '../src/validators/payment.validator';
+import { paymentLedgerQuerySchema, recordPaymentSchema } from '../src/validators/payment.validator';
 import { indiaToday, startOfIndiaDate } from '../src/utils/indiaDate';
 
 describe('payment input validation', () => {
@@ -35,5 +35,31 @@ describe('India dates', () => {
     // 20:00 UTC on 8 Oct is already 9 Oct in India.
     expect(indiaToday(new Date('2026-10-08T20:00:00Z'))).toBe('2026-10-09');
     expect(startOfIndiaDate('2026-10-09').toISOString()).toBe('2026-10-08T18:30:00.000Z');
+  });
+});
+
+describe('payments module filters (AC-PMT-4)', () => {
+  const agentId = '00000000-0000-4000-8000-000000000001';
+
+  it('AC-PMT-4 accepts every filter together, as query strings', () => {
+    const parsed = paymentLedgerQuerySchema.parse({ serial: '1042', name: ' asha ', drawId: agentId, agent: agentId, from: '2026-11-18', to: '2026-11-25', page: '2', pageSize: '50' });
+    expect(parsed).toEqual({ serial: 1042, name: 'asha', drawId: agentId, agent: agentId, from: '2026-11-18', to: '2026-11-25', page: 2, pageSize: 50 });
+  });
+
+  it('AC-PMT-4 treats empty filters as absent and defaults the page', () => {
+    expect(paymentLedgerQuerySchema.parse({ serial: '', name: '', agent: '', from: '' })).toEqual({ page: 1, pageSize: 25 });
+    expect(paymentLedgerQuerySchema.parse({ agent: 'office' }).agent).toBe('office');
+  });
+
+  it('AC-PMT-4 rejects a start date after the end date', () => {
+    const result = paymentLedgerQuerySchema.safeParse({ from: '2026-11-26', to: '2026-11-25' });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0].path).toEqual(['from']);
+  });
+
+  it('AC-PMT-4 rejects a bad ID number, an unknown agent value and an odd page size', () => {
+    for (const query of [{ serial: '12a' }, { serial: '-4' }, { agent: 'everyone' }, { pageSize: '30' }, { from: '25-11-2026' }]) {
+      expect(paymentLedgerQuerySchema.safeParse(query).success, JSON.stringify(query)).toBe(false);
+    }
   });
 });

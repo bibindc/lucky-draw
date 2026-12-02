@@ -166,7 +166,6 @@ export function PastResults({ results }: { results: PublicSite['pastResults'] })
             <summary>
               <span className="result-number">Draw {pad(result.drawNumber)}</span>
               <span className="result-date">{drawDate(result.heldAt ?? result.scheduledAt)}</span>
-              {result.mode && <span className="mode-chip">{result.mode === 'MANUAL' ? 'Manual draw' : 'Automatic draw'}</span>}
               <span className="result-count">{result.winners.length} {result.winners.length === 1 ? 'winner' : 'winners'}</span>
               <ChevronDown aria-hidden="true" className="result-chevron" size={18} />
             </summary>
@@ -218,10 +217,53 @@ export function HowItWorks({ campaign }: { campaign: Campaign }) {
   );
 }
 
-/** Join note and whichever contact details are set (AC-PUB-12). */
-export function Contact({ contact }: { contact: PublicSite['contact'] }) {
+/** The organizer's rules of the scheme, numbered in the saved order, as plain text (AC-PUB-26). */
+export function Rules({ rules }: { rules: PublicSite['rules'] }) {
+  if (!rules.length) return null;
+  return (
+    <section aria-labelledby="rules-title" className="section rules-section" id="rules">
+      <div className="section-heading">
+        <span className="section-kicker">THE FINE PRINT</span>
+        <h2 id="rules-title">Rules of the scheme</h2>
+      </div>
+      <ol className="rules-list">
+        {rules.map((rule, index) => <li key={index}>{rule}</li>)}
+      </ol>
+    </section>
+  );
+}
+
+/** Whether the contact / join section has anything to show (AC-PUB-12, AC-PUB-27). */
+export function hasContactDetails(site: Pick<PublicSite, 'contact' | 'committee'>) {
+  const { contactPhone, whatsappNumber, contactEmail, joinNote } = site.contact;
+  return Boolean(contactPhone || whatsappNumber || contactEmail || joinNote || site.committee.length);
+}
+
+/** Office-bearers with tap-to-call numbers (AC-PUB-27). */
+function Committee({ members }: { members: PublicSite['committee'] }) {
+  if (!members.length) return null;
+  return (
+    <div className="committee">
+      <h3 id="committee-title">Committee</h3>
+      <ul aria-labelledby="committee-title" className="committee-grid">
+        {members.map(({ role, name, phone }, index) => (
+          <li key={`${index}-${phone}`}>
+            <a aria-label={`Call ${name}, ${role}`} className="committee-card" href={`tel:${phone}`}>
+              <small>{role}</small>
+              <strong>{name}</strong>
+              <span><Phone size={14} />{phone}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Join note, whichever contact details are set, and the committee (AC-PUB-12, AC-PUB-27). */
+export function Contact({ contact, committee }: { contact: PublicSite['contact']; committee: PublicSite['committee'] }) {
   const { contactPhone, whatsappNumber, contactEmail, joinNote, organizerName } = contact;
-  if (!contactPhone && !whatsappNumber && !contactEmail && !joinNote) return null;
+  if (!hasContactDetails({ contact, committee })) return null;
   return (
     <section aria-labelledby="contact-title" className="section" id="contact">
       <div className="contact-card">
@@ -236,6 +278,7 @@ export function Contact({ contact }: { contact: PublicSite['contact'] }) {
           {whatsappNumber && <a className="contact-link" href={whatsappLink(whatsappNumber)} rel="noreferrer" target="_blank"><MessageCircle size={18} /><span><small>Chat on WhatsApp</small>{whatsappNumber}</span></a>}
           {contactEmail && <a className="contact-link" href={`mailto:${contactEmail}`}><Mail size={18} /><span><small>Email us</small>{contactEmail}</span></a>}
         </div>
+        <Committee members={committee} />
       </div>
     </section>
   );

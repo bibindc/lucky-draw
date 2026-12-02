@@ -4,7 +4,7 @@ import { Menu, RefreshCw, X } from 'lucide-react';
 import { getPublicSite, nextDrawWithPrizes, siteLogoUrl } from './api';
 import Hero from './components/Hero';
 import OrganizerMark from './components/OrganizerMark';
-import { Contact, DrawSchedule, Footer, Gifts, HowItWorks, PastResults, Prizes, RecentWinners, Stats } from './components/Sections';
+import { Contact, DrawSchedule, Footer, Gifts, HowItWorks, PastResults, Prizes, RecentWinners, Rules, Stats, hasContactDetails } from './components/Sections';
 
 /** Refresh every minute so new winners and draw states appear without a reload (AC-PUB-13). */
 export const refreshMs = 60_000;
@@ -41,9 +41,10 @@ export default function App() {
         ['#winners', 'Winners'],
         ...(site.pastResults.length ? [['#results', 'Results']] : []),
         ['#how', 'How it works'],
+        ...(site.rules.length ? [['#rules', 'Rules']] : []),
       ]
     : [];
-  const hasContact = Boolean(site && (site.contact.contactPhone || site.contact.whatsappNumber || site.contact.contactEmail || site.contact.joinNote));
+  const hasContact = Boolean(site && hasContactDetails(site));
 
   return (
     <>
@@ -85,9 +86,10 @@ export default function App() {
                 <RecentWinners winners={site.recentWinners} />
                 <PastResults results={site.pastResults} />
                 <HowItWorks campaign={site.campaign} />
+                <Rules rules={site.rules} />
               </>
             )}
-            <Contact contact={site.contact} />
+            <Contact committee={site.committee} contact={site.contact} />
           </>
         )}
       </main>

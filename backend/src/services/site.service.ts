@@ -1,5 +1,5 @@
 import { prisma } from '../lib/prisma';
-import type { SiteSettingsInput } from '../validators/site.validator';
+import type { CommitteeMember, SiteSettingsInput } from '../validators/site.validator';
 import { checkImage } from './image.service';
 
 export class SiteError extends Error {
@@ -17,15 +17,36 @@ const emptySettings = {
   whatsappNumber: null as string | null,
   contactEmail: null as string | null,
   joinNote: null as string | null,
+  schemeRules: [] as string[],
+  committeeMembers: [] as CommitteeMember[],
   logoUpdatedAt: null as Date | null,
   updatedAt: null as Date | null,
 };
+
+/** Design D3: stored JSON is read through guards, so a malformed value reads as none and never leaks extra keys. */
+function asRules(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((rule): rule is string => typeof rule === 'string' && rule.trim() !== '') : [];
+}
+
+function asMembers(value: unknown): CommitteeMember[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((member: unknown) => {
+    if (!member || typeof member !== 'object') return [];
+    const { role, name, phone } = member as Record<string, unknown>;
+    return typeof role === 'string' && typeof name === 'string' && typeof phone === 'string' ? [{ role, name, phone }] : [];
+  });
+}
 
 export async function getSiteSettings() {
   const settings = await prisma.siteSettings.findUnique({ where: { id: settingsId } });
   if (!settings) return emptySettings;
   const { featuredCampaignId, organizerName, organizerSubtitle, contactPhone, whatsappNumber, contactEmail, joinNote, logoUpdatedAt, updatedAt } = settings;
-  return { featuredCampaignId, organizerName, organizerSubtitle, contactPhone, whatsappNumber, contactEmail, joinNote, logoUpdatedAt, updatedAt };
+  return {
+    featuredCampaignId, organizerName, organizerSubtitle, contactPhone, whatsappNumber, contactEmail, joinNote,
+    schemeRules: asRules(settings.schemeRules),
+    committeeMembers: asMembers(settings.committeeMembers),
+    logoUpdatedAt, updatedAt,
+  };
 }
 
 /** AC-PUB-17: the organizer identity anyone may read, whether or not a campaign is featured (P4 exception). */
@@ -75,6 +96,8 @@ export async function saveSiteSettings(input: SiteSettingsInput, adminId: string
     whatsappNumber: input.whatsappNumber ?? null,
     contactEmail: input.contactEmail ?? null,
     joinNote: input.joinNote ?? null,
+    schemeRules: input.schemeRules ?? [],
+    committeeMembers: input.committeeMembers ?? [],
     updatedByAdminId: adminId ?? null,
   };
   await prisma.siteSettings.upsert({ where: { id: settingsId }, update: data, create: { id: settingsId, ...data } });
@@ -113,6 +136,8 @@ export async function getPublicSite(now = new Date()) {
     contactEmail: settings.contactEmail,
     joinNote: settings.joinNote,
   };
+  // AC-PUB-25: organizer contact data, public with or without a featured campaign; rebuilt key by key (AC-PUB-9).
+  const committee = settings.committeeMembers.map(({ role, name, phone }) => ({ role, name, phone }));
   const campaign = settings.featuredCampaignId
     ? await prisma.campaign.findUnique({
         where: { id: settings.featuredCampaignId },
@@ -132,7 +157,7 @@ export async function getPublicSite(now = new Date()) {
     : null;
 
   if (!campaign) {
-    return { contact, campaign: null, stats: null, draws: [], nextDraw: null, complimentaryOptions: [], recentWinners: [], pastResults: [] };
+    return { contact, committee, rules: [] as string[], campaign: null, stats: null, draws: [], nextDraw: null, complimentaryOptions: [], recentWinners: [], pastResults: [] };
   }
 
   const winnerOf = (winner: (typeof campaign.draws)[number]['winners'][number], drawNumber: number) => ({
@@ -170,6 +195,9 @@ export async function getPublicSite(now = new Date()) {
 
   return {
     contact,
+    committee,
+    // AC-PUB-25: the rules describe the featured scheme, so they are public only alongside it.
+    rules: settings.schemeRules,
     campaign: {
       name: campaign.name,
       status: campaign.status,
@@ -203,7 +231,7 @@ export async function getPublicSite(now = new Date()) {
         drawNumber: draw.drawNumber,
         scheduledAt: draw.scheduledAt,
         heldAt: draw.heldAt ?? draw.executedAt,
-        mode: draw.executionMode,
+        // AC-DMV-3: the draw type (automatic/manual) is not public.
         winners: draw.winners.map((winner) => winnerOf(winner, draw.drawNumber)),
       })),
   };

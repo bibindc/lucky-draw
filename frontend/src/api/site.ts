@@ -1,5 +1,12 @@
 import { CampaignApiError } from './campaigns';
 
+export type CommitteeMember = { role: string; name: string; phone: string };
+
+/** Limits mirrored from the backend validator (AC-PUB-22, AC-PUB-23). */
+export const maxRules = 20;
+export const maxRuleLength = 400;
+export const maxCommitteeMembers = 12;
+
 export type SiteSettings = {
   featuredCampaignId: string | null;
   organizerName: string | null;
@@ -8,6 +15,10 @@ export type SiteSettings = {
   whatsappNumber: string | null;
   contactEmail: string | null;
   joinNote: string | null;
+  /** Ordered scheme rules shown on the public site (AC-PUB-22). */
+  schemeRules: string[];
+  /** Ordered committee contacts shown on the public site (AC-PUB-23). */
+  committeeMembers: CommitteeMember[];
   /** Logo version (AC-PUB-16); null when no logo is stored. Read-only: set by uploading or removing the logo. */
   logoUpdatedAt: string | null;
   updatedAt: string | null;

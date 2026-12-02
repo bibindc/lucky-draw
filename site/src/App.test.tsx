@@ -15,6 +15,8 @@ const past = new Date(Date.now() - 30 * day).toISOString();
 function makeSite(overrides: Partial<PublicSite> = {}): PublicSite {
   return {
     contact: { organizerName: 'Lakshmi Chits', organizerSubtitle: null, logoUpdatedAt: null, contactPhone: '+919876543210', whatsappNumber: '+91 98765 43210', contactEmail: 'hello@lakshmi.example', joinNote: 'Call us to join.' },
+    committee: [],
+    rules: [],
     campaign: { name: 'Diwali Circle', status: 'ACTIVE', durationMonths: 3, drawCount: 3, perDrawAmountPaise: 30_000, totalAmountPaise: 90_000 },
     stats: { members: 120, drawsCompleted: 1, totalDraws: 3, winners: 2, prizeUnits: 5, prizeValuePaise: 1_250_000_00 },
     draws: [
@@ -32,7 +34,7 @@ function makeSite(overrides: Partial<PublicSite> = {}): PublicSite {
       { id: 'w2', round: 2, name: 'Asha R.', participantNumber: 1001, prize: { name: 'Gold coin', rank: 1 }, drawNumber: 1, drawnAt: past },
       { id: 'w1', round: 1, name: 'Bala', participantNumber: 1002, prize: { name: 'Silver coin', rank: 2 }, drawNumber: 1, drawnAt: past },
     ],
-    pastResults: [{ drawNumber: 1, scheduledAt: past, heldAt: past, mode: 'MANUAL', winners: [
+    pastResults: [{ drawNumber: 1, scheduledAt: past, heldAt: past, winners: [
       { id: 'w1', round: 1, name: 'Bala', participantNumber: 1002, prize: { name: 'Silver coin', rank: 2 }, drawNumber: 1, drawnAt: past },
       { id: 'w2', round: 2, name: 'Asha R.', participantNumber: 1001, prize: { name: 'Gold coin', rank: 1 }, drawNumber: 1, drawnAt: past },
     ] }],
@@ -91,7 +93,8 @@ describe('public website', () => {
     expect(winners[0]).toHaveTextContent('Asha R.Serial #1001Gold coin');
 
     const results = within(screen.getByRole('region', { name: 'Past draw results' }));
-    expect(results.getByText('Manual draw')).toBeInTheDocument();
+    // AC-DMV-3: past results never name the draw type.
+    expect(results.queryByText(/Manual draw|Automatic draw/)).not.toBeInTheDocument();
     expect(results.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['01Bala#1002Silver coin 2nd prize', '02Asha R.#1001Gold coin 1st prize']);
 
     const how = within(screen.getByRole('region', { name: 'Simple, fair and transparent' }));
@@ -281,5 +284,96 @@ describe('organizer brand (AC-PUB-19..21)', () => {
     await screen.findByRole('heading', { level: 1 });
     expect(document.title).toBe('Lucky Draw | Prizes, draws and winners');
     expect(document.head.querySelector('link[rel="icon"]')?.getAttribute('href')).toBe('/favicon.svg');
+  });
+});
+
+const bhagyadharaRules = [
+  'The ₹3,000 coupon amount can be paid at once or in 10 instalments of ₹300.',
+  'All members who pay the full amount and do not win a prize will get a consolation prize.',
+  'The scheme starts on 6 Dec 2026 and ends on 18 Apr 2027.',
+  'A person who wins a prize need not pay any further instalments.',
+  'Pay the ₹300 instalment before 4:00 PM on each draw Sunday.',
+  'Payments can be made at the office or through authorised office-bearers.',
+  'Draws are held at 5:00 PM on the draw dates at the church.',
+  'The bumper car is given at showroom price only.',
+  "The committee's decision is final.",
+];
+const committee = [
+  { role: 'Convener', name: 'Liju S. Raj', phone: '9497875494' },
+  { role: 'Joint Convener', name: 'Anilkumar T.', phone: '9497849307' },
+  { role: 'Joint Convener', name: 'Saritha G. L.', phone: '8301032937' },
+  { role: 'Accountant', name: 'Shijin R.', phone: '8281479919' },
+  { role: 'President', name: 'Rev. D. Shaji David', phone: '9495719048' },
+  { role: 'Secretary', name: 'Shibu N. S.', phone: '9447242632' },
+];
+const noContact = { organizerName: null, organizerSubtitle: null, logoUpdatedAt: null, contactPhone: null, whatsappNumber: null, contactEmail: null, joinNote: null };
+
+describe('rules of the scheme (AC-PUB-26)', () => {
+  it('AC-PUB-26 lists the rules in order after "How it works", with a header link', async () => {
+    respond(makeSite({ rules: bhagyadharaRules }));
+    renderSite();
+
+    const section = await screen.findByRole('region', { name: 'Rules of the scheme' });
+    const items = within(section).getAllByRole('listitem');
+    expect(items.map((item) => item.textContent)).toEqual(bhagyadharaRules);
+    expect(within(section).getByRole('list').tagName).toBe('OL');
+    const how = screen.getByRole('region', { name: 'Simple, fair and transparent' });
+    expect(how.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(screen.getByRole('navigation', { name: 'Sections' })).getByRole('link', { name: 'Rules' })).toHaveAttribute('href', '#rules');
+  });
+
+  it('AC-PUB-26 shows neither the section nor the link without rules', async () => {
+    respond(makeSite({ rules: [] }));
+    renderSite();
+    await screen.findByRole('heading', { level: 1 });
+    expect(screen.queryByRole('region', { name: 'Rules of the scheme' })).not.toBeInTheDocument();
+    expect(within(screen.getByRole('navigation', { name: 'Sections' })).queryByRole('link', { name: 'Rules' })).not.toBeInTheDocument();
+  });
+
+  it('AC-PUB-26 shows rules as plain text, not markup or links', async () => {
+    respond(makeSite({ rules: ['Read <b>this</b> at https://example.org'] }));
+    renderSite();
+    const section = await screen.findByRole('region', { name: 'Rules of the scheme' });
+    expect(within(section).getByRole('listitem')).toHaveTextContent('Read <b>this</b> at https://example.org');
+    expect(section.querySelector('b')).toBeNull();
+    expect(within(section).queryByRole('link')).not.toBeInTheDocument();
+  });
+});
+
+describe('committee contacts (AC-PUB-27)', () => {
+  it('AC-PUB-27 shows a tap-to-call card per member, in order', async () => {
+    respond(makeSite({ committee }));
+    renderSite();
+
+    const list = await screen.findByRole('list', { name: 'Committee' });
+    const cards = within(list).getAllByRole('link');
+    expect(cards).toHaveLength(6);
+    expect(cards[0]).toHaveAccessibleName('Call Liju S. Raj, Convener');
+    expect(cards[0]).toHaveAttribute('href', 'tel:9497875494');
+    expect(cards[0]).toHaveTextContent('Convener');
+    expect(cards.map((card) => card.getAttribute('href'))).toEqual(committee.map(({ phone }) => `tel:${phone}`));
+  });
+
+  it('AC-PUB-27 shows the contact section and "Join now" for committee-only settings', async () => {
+    respond(makeSite({ contact: noContact, committee: committee.slice(0, 1) }));
+    renderSite();
+    expect(await screen.findByRole('region', { name: 'Ready to be our next winner?' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Call Liju S. Raj, Convener' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Join now' })).toHaveAttribute('href', '#contact');
+  });
+
+  it('AC-PUB-27 keeps the committee on the coming-soon page', async () => {
+    respond(makeSite({ campaign: null, stats: null, draws: [], nextDraw: null, complimentaryOptions: [], recentWinners: [], pastResults: [], rules: [], contact: noContact, committee }));
+    renderSite();
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Our next lucky draw is coming soon');
+    expect(within(screen.getByRole('list', { name: 'Committee' })).getAllByRole('link')).toHaveLength(6);
+  });
+
+  it('AC-PUB-27 shows no committee heading without members', async () => {
+    respond(makeSite({ committee: [] }));
+    renderSite();
+    await screen.findByRole('region', { name: 'Ready to be our next winner?' });
+    expect(screen.queryByRole('heading', { name: 'Committee' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Committee' })).not.toBeInTheDocument();
   });
 });

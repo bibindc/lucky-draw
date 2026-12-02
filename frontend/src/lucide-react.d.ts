@@ -16,6 +16,7 @@ declare module 'lucide-react' {
   export const ChevronDown: IconComponent;
   export const ChevronLeft: IconComponent;
   export const ChevronRight: IconComponent;
+  export const Wallet: IconComponent;
   export const CalendarClock: IconComponent;
   export const Check: IconComponent;
   export const CircleHelp: IconComponent;

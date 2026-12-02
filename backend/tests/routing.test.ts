@@ -38,6 +38,10 @@ describe('agent route access through the real router (AC-AGT-8, AC-CMP-10, AC-AP
     ['POST', '/api/v1/approval-requests'],
     ['GET', '/api/v1/approval-requests'],
     ['POST', `/api/v1/approval-requests/${id}/withdraw`],
+    // AC-PMT-1/5: the payments module is open to agents (the service scopes them to their own collections).
+    ['GET', `/api/v1/campaigns/${id}/payments`],
+    ['GET', `/api/v1/campaigns/${id}/payments/summary`],
+    ['GET', `/api/v1/campaigns/${id}/payments/export`],
   ])('lets an agent reach %s %s', async (method, path) => {
     const response = await request(app)[method === 'GET' ? 'get' : 'post'](path).set('Cookie', agentCookie).send({});
     expect(response.status).not.toBe(403);

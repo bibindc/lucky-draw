@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import App from './App';
@@ -71,5 +71,20 @@ describe('approval menus', () => {
     render(<QueryClientProvider client={new QueryClient()}><App adminName="Meera Iyer" /></QueryClientProvider>);
     expect(await screen.findByLabelText('3 pending')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'My requests' })).not.toBeInTheDocument();
+  });
+});
+
+describe('payments menu', () => {
+  it('AC-PMT-1 shows Payments to super admins and agents; agents see exactly Participants, Payments and My requests', () => {
+    for (const role of ['SUPER_ADMIN', 'AGENT'] as const) {
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const { unmount } = render(<QueryClientProvider client={queryClient}><App adminName="Meera Iyer" role={role} /></QueryClientProvider>);
+      const navigation = within(screen.getByRole('navigation', { name: 'Main navigation' }));
+      expect(navigation.getByRole('button', { name: /Payments/ })).toBeInTheDocument();
+      if (role === 'AGENT') {
+        expect(navigation.getAllByRole('button').map((button) => button.textContent?.trim())).toEqual(['Participants', 'Payments', 'My requests']);
+      }
+      unmount();
+    }
   });
 });
