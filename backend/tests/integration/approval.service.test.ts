@@ -202,3 +202,27 @@ describe('reading requests (live database)', () => {
     await expectRejected(service.getRequest(request.id, { role: 'AGENT', agentId: otherAgentId }), 'NOT_FOUND');
   });
 });
+
+describe('requests across a campaign edit (live database)', () => {
+  it('AC-CAM-15 gives a participant approved after a draw-count change one installment per draw of the new schedule', async () => {
+    serial += 10;
+    const campaign = await prisma.campaign.create({
+      data: {
+        name: `Campaign ${serial}`, durationMonths: 5, drawCount: 2, totalAmountPaise: 60_000, perDrawAmountPaise: 30_000,
+        draws: { create: [1, 2].map((drawNumber) => ({ drawNumber, scheduledAt: new Date(Date.UTC(2027, 1, drawNumber * 7)), prizeCount: 1 })) },
+      },
+    });
+    const create = await service.submitRequest(agentId, { type: 'PARTICIPANT_CREATE', campaignId: campaign.id, payload: { name: 'Late Signup', mobile: '9222222222', participantNumber: serial } });
+
+    const { updateCampaign } = await import('../../src/services/campaign.service');
+    await updateCampaign(campaign.id, {
+      drawCount: 3, totalAmountPaise: 90_000,
+      draws: [7, 14, 21].map((day) => ({ scheduledAt: new Date(Date.UTC(2027, 1, day)), prizeCount: 1 })),
+    });
+    await service.approveRequest(create.id, adminId);
+
+    const participant = await prisma.participant.findFirstOrThrow({ where: { campaignId: campaign.id, participantNumber: serial }, include: { drawPayments: { include: { draw: true } } } });
+    expect(participant.drawPayments.map(({ draw }) => draw.drawNumber).sort()).toEqual([1, 2, 3]);
+    expect(participant.drawPayments.every(({ status }) => status === 'NOT_PAID')).toBe(true);
+  });
+});

@@ -46,6 +46,7 @@ Every rule in this table is enforced by the API. The UI hides actions to match, 
 | Export participant list (Excel/PDF) and single-participant PDF | Any participants | Own participants only | Built |
 | Record payments | Yes | Request for approval, own participants only | Built — by approval request (`06-agent-approvals-module.md`) |
 | Void payments | API only (AC-PAY-5) | No (403) | Built |
+| Payments module: list, totals and export of payments ([`08-payments-module.md`](08-payments-module.md)) | All payments of a campaign, optional agent or Office filter | Only payments they collected, plus their own pending payment requests; agent filter ignored | Built (AC-PMT-1..10) |
 | Update a winner's prize claim/delivery status | Yes | Request for approval, own participants only | Built — by approval request (`06-agent-approvals-module.md`) |
 | Manage complimentary prize options | Yes | No (403) | Built (AC-CMP-1) |
 | Record a complimentary choice and mark it delivered | Any participant | Request for approval, own participants only | Built — by approval request (`06-agent-approvals-module.md`) |
@@ -111,7 +112,7 @@ As a super admin, I want to create and manage agents so participant registration
 | AC-AGT-9 | Deactivating an agent ends their existing sessions: the next API request with that session returns 401. | Built |
 | AC-AGT-10 | An agent's email cannot match a super admin's email, on create or edit. | Built |
 | AC-AGT-11 | The agent list shows agent ID, name, email, mobile, number of assigned participants (all campaigns) and status, sorted by agent ID. Search matches agent ID, name, email or mobile. | Built |
-| AC-AGT-12 | An agent signed in sees only the Participants menu. They can pick any campaign, and see read-only draw and payment history for their own participants, but no payment actions. | Built |
+| AC-AGT-12 | An agent signed in sees the Participants, Payments and My requests menus. They can pick any campaign, see read-only draw and payment history for their own participants, and see the payments they collected in Payments (AC-PMT-5), but no payment actions. | Built |
 | AC-AGT-13 | Deactivating an agent keeps their participants assigned to them. Super admins still see those participants and can reassign each one to an active agent. | Built |
 | AC-AGT-14 | A super admin can set a new password (minimum 12 characters) for any agent. Existing sessions for that agent end immediately. | Proposed |
 | AC-AGT-15 | A signed-in user can change their own password by giving the current password and a new one (minimum 12 characters). Their other sessions end; the current one continues. | Proposed |
@@ -160,7 +161,7 @@ Session revocation design (for AC-AGT-14/15): set `Agent.passwordChangedAt` (and
 - Proposed: confirmation dialog on Deactivate with participant count (AC-AGT-16); "Reset password" action (AC-AGT-14); created-by and status-changed details (AC-AGT-17).
 
 **Agent experience**
-- Sidebar shows only Participants; the profile card shows the agent's name, role "Agent" and agent ID, with a **Sign out** button below it (AC-AUTH-2).
+- Sidebar shows Participants, Payments (their own collections and pending payment requests, `08-payments-module.md`) and My requests; the profile card shows the agent's name, role "Agent" and agent ID, with a **Sign out** button below it (AC-AUTH-2).
 - Add participant: agent field is read-only and shows the signed-in agent ID.
 - Participant list: no agent column and no agent filter.
 - Participant detail: draw and payment history visible; no "Record payment" or "Void" actions.
@@ -214,7 +215,7 @@ Code and specs disagree, or something is missing. Each needs a task or a spec ch
 | AC-AGT-7 | `ParticipantsPage.test.tsx` (super admin selector) | Agent sees read-only agent field |
 | AC-AGT-8, AC-PAR-21 | `backend/tests/participant.controller.test.ts` | Detail and edit of another agent's participant → 404 |
 | AC-AGT-11 | – | List search fields and sort order |
-| AC-AGT-12 | – | Agent sidebar shows Participants only; no payment actions in detail |
+| AC-AGT-12 | – | Agent sidebar shows Participants, Payments and My requests; no payment actions in detail or in Payments |
 | AC-AGT-13 | – | Deactivated agent's participants still listed for super admin; reassignment to inactive agent rejected |
 | AC-AGT-14..17 | – | Write with the feature |
 

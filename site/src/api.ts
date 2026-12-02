@@ -33,14 +33,23 @@ export type PublicWinner = {
   drawnAt: string;
 };
 
+export type CommitteeMember = { role: string; name: string; phone: string };
+
 export type PublicSite = {
   contact: {
     organizerName: string | null;
+    organizerSubtitle: string | null;
+    /** Logo version for the ?v= cache key; null when there is no logo (AC-PUB-17). */
+    logoUpdatedAt: string | null;
     contactPhone: string | null;
     whatsappNumber: string | null;
     contactEmail: string | null;
     joinNote: string | null;
   };
+  /** Committee contacts in the saved order, public with or without a featured campaign (AC-PUB-25). */
+  committee: CommitteeMember[];
+  /** Scheme rules in the saved order; empty when no campaign is featured (AC-PUB-25). */
+  rules: string[];
   campaign: {
     name: string;
     status: string;
@@ -61,7 +70,7 @@ export type PublicSite = {
   nextDraw: Omit<PublicDraw, 'prizes'> | null;
   complimentaryOptions: { id: string; name: string; description: string | null; valuePaise: number | null; imageUpdatedAt: string | null }[];
   recentWinners: PublicWinner[];
-  pastResults: { drawNumber: number; scheduledAt: string; heldAt: string | null; mode: 'AUTOMATIC' | 'MANUAL' | null; winners: PublicWinner[] }[];
+  pastResults: { drawNumber: number; scheduledAt: string; heldAt: string | null; winners: PublicWinner[] }[];
 };
 
 export const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:4000/api/v1';
@@ -70,6 +79,11 @@ export async function getPublicSite(): Promise<PublicSite> {
   const response = await fetch(`${apiBaseUrl}/public/site`);
   if (!response.ok) throw new Error(`The draw details could not be loaded (${response.status}).`);
   return (await response.json()) as PublicSite;
+}
+
+/** Organizer logo URL that changes whenever the logo does, or null when there is none (AC-PUB-17). */
+export function siteLogoUrl(version: string | null) {
+  return version ? `${apiBaseUrl}/public/site-logo?v=${encodeURIComponent(version)}` : null;
 }
 
 /** Public image URL, or null when the item has no image (AC-PUB-10). */

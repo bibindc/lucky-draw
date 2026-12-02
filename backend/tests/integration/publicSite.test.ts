@@ -1,6 +1,6 @@
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { PrismaClient } from '@prisma/client';
+import { Prisma, type PrismaClient } from '@prisma/client';
 import type { Express } from 'express';
 import { createTestDatabase } from './testDatabase';
 
@@ -77,6 +77,13 @@ afterAll(async () => {
   cleanup?.();
 });
 
+/** AC-PUB-9: values that must never appear in a public response. */
+function expectNoPrivateData(raw: string) {
+  for (const secret of ['Ramanathan', '9123456780', 'asha@example.com', '12 Lake Road', 'AG-1000', 'Agent Kumar', '9876500000', 'claimStatus', 'DELIVERED', 'Handed over', 'admin@example.com', 'Secret Summer', 'Hidden TV', 'Chitra', 'poolSnapshot', 'participantId', 'updatedByAdminId', otherCampaignId, featuredId]) {
+    expect(raw, `public response leaks ${secret}`).not.toContain(secret);
+  }
+}
+
 describe('public website', () => {
   it('shows only contact details while no campaign is featured', async () => {
     const response = await request(app).get('/api/v1/public/site');
@@ -112,7 +119,7 @@ describe('public website', () => {
     expect(response.headers['access-control-allow-origin']).toBe('*');
     const site = response.body;
 
-    expect(site.contact).toEqual({ organizerName: 'Lakshmi Chits', contactPhone: '+919876543210', whatsappNumber: null, contactEmail: 'hello@lakshmi.example', joinNote: 'Call us to join.' });
+    expect(site.contact).toEqual({ organizerName: 'Lakshmi Chits', organizerSubtitle: null, logoUpdatedAt: null, contactPhone: '+919876543210', whatsappNumber: null, contactEmail: 'hello@lakshmi.example', joinNote: 'Call us to join.' });
     expect(site.campaign).toEqual({ name: 'Diwali Circle', status: 'ACTIVE', durationMonths: 3, drawCount: 3, perDrawAmountPaise: 30_000, totalAmountPaise: 90_000 });
     expect(site.stats).toEqual({ members: 3, drawsCompleted: 1, totalDraws: 3, winners: 2, prizeUnits: 3, prizeValuePaise: 600_000 });
     expect(site.draws.map((draw: { drawNumber: number; status: string }) => [draw.drawNumber, draw.status])).toEqual([[1, 'COMPLETED'], [2, 'UPCOMING'], [3, 'UPCOMING']]);
@@ -123,15 +130,15 @@ describe('public website', () => {
     expect(site.recentWinners.map((winner: { name: string; participantNumber: number; prize: { name: string } }) => [winner.name, winner.participantNumber, winner.prize.name]))
       .toEqual([['Asha R.', 1001, 'Gold coin'], ['Bala', 1002, 'Silver coin']]);
     expect(site.pastResults).toHaveLength(1);
-    expect(site.pastResults[0]).toMatchObject({ drawNumber: 1, mode: 'AUTOMATIC' });
+    expect(site.pastResults[0]).toMatchObject({ drawNumber: 1 });
+    // AC-DMV-3: no draw type in past results, nor anywhere in the response.
+    expect(site.pastResults[0]).not.toHaveProperty('mode');
+    expect(response.text).not.toMatch(/AUTOMATIC|MANUAL/);
     expect(site.pastResults[0].winners.map((winner: { round: number; name: string }) => [winner.round, winner.name])).toEqual([[1, 'Bala'], [2, 'Asha R.']]);
   });
 
   it('AC-PUB-9 never exposes private participant, agent or admin data', async () => {
-    const raw = (await request(app).get('/api/v1/public/site')).text;
-    for (const secret of ['Ramanathan', '9123456780', 'asha@example.com', '12 Lake Road', 'AG-1000', 'Agent Kumar', '9876500000', 'claimStatus', 'DELIVERED', 'Handed over', 'admin@example.com', 'Secret Summer', 'Hidden TV', 'Chitra', 'poolSnapshot', 'participantId', otherCampaignId, featuredId]) {
-      expect(raw, `public response leaks ${secret}`).not.toContain(secret);
-    }
+    expectNoPrivateData((await request(app).get('/api/v1/public/site')).text);
   });
 
   it('AC-PUB-5 reports a draw in progress, or one whose time has passed', async () => {
@@ -160,6 +167,92 @@ describe('public website', () => {
     expect(site.campaign).toBeNull();
     expect(site.contact.organizerName).toBe('Lakshmi Chits');
     expect((await request(app).get(`/api/v1/public/prizes/${featuredPrizeId}/image`)).status).toBe(404);
+  });
+});
+
+const rules = ['Pay ₹3,000 at once or in 10 instalments of ₹300.', 'Pay each instalment before 4:00 PM on draw day.', 'The committee\'s decision is final.'];
+const committee = [
+  { role: 'Convener', name: 'Liju S. Raj', phone: '9497875494' },
+  { role: 'Accountant', name: 'Shijin R.', phone: '8281479919' },
+];
+
+describe('scheme rules and committee settings', () => {
+  const save = (body: object, cookie = adminCookie) => request(app).put('/api/v1/site-settings').set('Cookie', cookie).send({ featuredCampaignId: featuredId, organizerName: 'Lakshmi Chits', ...body });
+
+  it('AC-PUB-22/23 round-trips rules and committee members in order', async () => {
+    const saved = await save({ schemeRules: rules, committeeMembers: [{ ...committee[0], phone: '94978 75494' }, committee[1]] });
+    expect(saved.status).toBe(200);
+    const read = (await request(app).get('/api/v1/site-settings').set('Cookie', adminCookie)).body.settings;
+    expect(read.schemeRules).toEqual(rules);
+    expect(read.committeeMembers).toEqual(committee);
+
+    const reordered = [rules[2], rules[0], rules[1]];
+    await save({ schemeRules: reordered, committeeMembers: committee });
+    expect((await request(app).get('/api/v1/site-settings').set('Cookie', adminCookie)).body.settings.schemeRules).toEqual(reordered);
+  });
+
+  it('AC-PUB-22/23 rejects invalid rows with field paths and saves nothing', async () => {
+    await save({ schemeRules: rules, committeeMembers: committee });
+    const invalid = await save({ schemeRules: ['ok', ' '], committeeMembers: [committee[0], { role: 'Secretary', name: 'Shibu N. S.', phone: '12ab' }] });
+    expect(invalid.status).toBe(400);
+    expect(invalid.body.error.code).toBe('VALIDATION_ERROR');
+    expect(invalid.body.error.details.map((issue: { path: (string | number)[] }) => issue.path.join('.')).sort()).toEqual(['committeeMembers.1.phone', 'schemeRules.1']);
+    const read = (await request(app).get('/api/v1/site-settings').set('Cookie', adminCookie)).body.settings;
+    expect(read.schemeRules).toEqual(rules);
+    expect(read.committeeMembers).toEqual(committee);
+  });
+
+  it('AC-PUB-22/23 agents cannot change rules or committee', async () => {
+    expect((await save({ schemeRules: ['Agent rule'], committeeMembers: [] }, agentCookie)).status).toBe(403);
+    expect((await request(app).get('/api/v1/site-settings').set('Cookie', adminCookie)).body.settings.schemeRules).toEqual(rules);
+  });
+
+  it('AC-PUB-24 saving only rules keeps the logo and other settings', async () => {
+    await request(app).put('/api/v1/site-settings/logo').set('Cookie', adminCookie).set('Content-Type', 'image/png').send(png);
+    const before = (await request(app).get('/api/v1/site-settings').set('Cookie', adminCookie)).body.settings;
+    await save({ contactPhone: before.contactPhone, schemeRules: [rules[0]], committeeMembers: committee });
+    const after = (await request(app).get('/api/v1/site-settings').set('Cookie', adminCookie)).body.settings;
+    expect(after.logoUpdatedAt).toBe(before.logoUpdatedAt);
+    expect(after).toMatchObject({ featuredCampaignId: featuredId, organizerName: 'Lakshmi Chits', contactPhone: before.contactPhone, committeeMembers: committee, schemeRules: [rules[0]] });
+  });
+
+  it('AC-PUB-22 an empty list clears the rules; malformed stored JSON reads as none', async () => {
+    await save({ schemeRules: [], committeeMembers: committee });
+    expect((await request(app).get('/api/v1/site-settings').set('Cookie', adminCookie)).body.settings.schemeRules).toEqual([]);
+
+    await prisma.siteSettings.update({ where: { id: 1 }, data: { schemeRules: { not: 'a list' }, committeeMembers: [{ role: 'Convener', name: 'X' }, 'junk', { ...committee[0], secret: 'leak' }] } });
+    const read = (await request(app).get('/api/v1/site-settings').set('Cookie', adminCookie)).body.settings;
+    expect(read.schemeRules).toEqual([]);
+    expect(read.committeeMembers).toEqual([committee[0]]);
+  });
+});
+
+describe('public rules and committee', () => {
+  const save = (body: object) => request(app).put('/api/v1/site-settings').set('Cookie', adminCookie).send({ organizerName: 'Lakshmi Chits', ...body });
+
+  it('AC-PUB-25 returns both lists in order without a session, members with exact keys', async () => {
+    await save({ featuredCampaignId: featuredId, schemeRules: rules, committeeMembers: committee });
+    const response = await request(app).get('/api/v1/public/site');
+    expect(response.status).toBe(200);
+    expect(response.body.rules).toEqual(rules);
+    expect(response.body.committee).toEqual(committee);
+    for (const member of response.body.committee) expect(Object.keys(member).sort()).toEqual(['name', 'phone', 'role']);
+    expectNoPrivateData(response.text);
+  });
+
+  it('AC-PUB-25 hides rules but keeps the committee when no campaign is featured', async () => {
+    await save({ featuredCampaignId: null, schemeRules: rules, committeeMembers: committee });
+    const site = (await request(app).get('/api/v1/public/site')).body;
+    expect(site.campaign).toBeNull();
+    expect(site.rules).toEqual([]);
+    expect(site.committee).toEqual(committee);
+  });
+
+  it('AC-PUB-25 returns empty lists when nothing is set', async () => {
+    await prisma.siteSettings.update({ where: { id: 1 }, data: { schemeRules: Prisma.DbNull, committeeMembers: Prisma.DbNull, featuredCampaignId: featuredId } });
+    const site = (await request(app).get('/api/v1/public/site')).body;
+    expect(site.rules).toEqual([]);
+    expect(site.committee).toEqual([]);
   });
 });
 

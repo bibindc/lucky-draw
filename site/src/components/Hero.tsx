@@ -3,20 +3,35 @@ import { imageUrl, nextDrawWithPrizes, type PublicSite } from '../api';
 import { drawDate, drawTime, pad, rankLabel, rupees } from '../format';
 import Countdown from './Countdown';
 import ItemVisual from './ItemVisual';
+import OrganizerMark from './OrganizerMark';
 
 type HeroProps = { site: PublicSite; onCountdownElapsed: () => void };
+
+/** Organizer logo on a white plate, with name and subtitle (AC-PUB-19). Hidden when no brand is set. */
+function HeroOrganizer({ contact }: { contact: PublicSite['contact'] }) {
+  const { organizerName, organizerSubtitle, logoUpdatedAt } = contact;
+  if (!organizerName && !logoUpdatedAt) return null;
+  return (
+    <div className="hero-organizer">
+      <OrganizerMark className="plate" iconSize={26} logoUpdatedAt={logoUpdatedAt} name={organizerName} />
+      {organizerName && <div className="hero-organizer-copy"><strong>{organizerName}</strong>{organizerSubtitle && <span>{organizerSubtitle}</span>}</div>}
+    </div>
+  );
+}
 
 /** Campaign headline with the next draw: countdown, happening now, results soon, or all done (AC-PUB-5). */
 export default function Hero({ site, onCountdownElapsed }: HeroProps) {
   const { campaign, nextDraw } = site;
   const brand = site.contact.organizerName;
+  const organizer = <HeroOrganizer contact={site.contact} />;
 
   if (!campaign) {
     return (
       <section className="hero" aria-labelledby="hero-title">
         <div className="hero-inner hero-empty">
           <div className="hero-copy">
-            <span className="hero-kicker"><Sparkles size={15} /> {brand ?? 'Lucky Draw'}</span>
+            {organizer}
+            {!brand && <span className="hero-kicker"><Sparkles size={15} /> Lucky Draw</span>}
             <h1 id="hero-title">Our next lucky draw is <em>coming soon</em></h1>
             <p>No lucky draw is being showcased right now. Get in touch to hear about the next one first.</p>
             <div className="hero-actions"><a className="button gold" href="#contact">Contact us <ArrowRight size={16} /></a></div>
@@ -35,7 +50,8 @@ export default function Hero({ site, onCountdownElapsed }: HeroProps) {
     <section className="hero" aria-labelledby="hero-title">
       <div className="hero-inner">
         <div className="hero-copy">
-          <span className="hero-kicker"><Sparkles size={15} /> {brand ? `${brand} · ` : ''}{campaign.name}</span>
+          {organizer}
+          <span className="hero-kicker"><Sparkles size={15} /> {campaign.name}</span>
           <h1 id="hero-title">Your chance to <em>win big</em>, every draw.</h1>
           <p>Just {rupees(campaign.perDrawAmountPaise)} per draw. {campaign.drawCount} draws over {campaign.durationMonths} {campaign.durationMonths === 1 ? 'month' : 'months'}, with winners drawn fairly from members who have paid.</p>
 

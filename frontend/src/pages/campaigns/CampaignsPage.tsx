@@ -12,6 +12,7 @@ import {
 } from '../../api/campaigns';
 import { spreadDrawDates } from '../../utils/drawSchedule';
 import { indiaDateTimeToIso, indiaDateTimeValue } from '../../utils/indiaTime';
+import CampaignEditDialog from './CampaignEditDialog';
 
 const campaignQueryKey = ['campaigns'];
 
@@ -99,6 +100,7 @@ export default function CampaignsPage() {
   const campaignsQuery = useQuery({ queryKey: campaignQueryKey, queryFn: listCampaigns });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [editingCampaign, setEditingCampaign] = useState(false);
   const [editingDraw, setEditingDraw] = useState<DrawSchedule | null>(null);
   const [drawEditForm, setDrawEditForm] = useState({ scheduledAt: '', prizeCount: '1' });
   const selectedQuery = useQuery({
@@ -184,7 +186,10 @@ export default function CampaignsPage() {
           <>
             <div className="campaign-page-heading">
               <div><div className="section-kicker">CAMPAIGN SCHEDULE</div><h1>{campaign.name}</h1><p>{campaign.durationMonths} months <i /> {campaign.drawCount} draws <i /> {formatCurrency(campaign.totalAmountPaise)}</p></div>
-              <span className="campaign-status"><i /> {campaign.status.toLowerCase()}</span>
+              <div className="campaign-heading-actions">
+                <span className="campaign-status"><i /> {campaign.status.toLowerCase()}</span>
+                <button className="draw-edit-button" onClick={() => setEditingCampaign(true)}><Pencil size={14} /><span>Edit campaign</span></button>
+              </div>
             </div>
             <div className="schedule-summary"><CalendarDays size={16} /><span>Draw schedule</span><strong>{campaign.draws?.length ?? 0} dates</strong></div>
             <div className="schedule-table-wrap">
@@ -199,6 +204,7 @@ export default function CampaignsPage() {
             </div>
           </>
         ) : <p className="campaign-error">{selectedQuery.error?.message ?? 'Campaign could not be loaded.'}</p>}
+        {editingCampaign && campaign && <CampaignEditDialog campaign={campaign} onClose={() => setEditingCampaign(false)} />}
         {editingDraw && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setEditingDraw(null); }}>
           <form aria-labelledby="draw-edit-title" aria-modal="true" className="draw-edit-dialog" onSubmit={saveDrawEdit} role="dialog">
             <div className="draw-edit-heading"><span className="form-icon"><CalendarDays size={17} /></span><button className="dots-button" aria-label="Close draw editor" onClick={() => setEditingDraw(null)} type="button"><X size={16} /></button></div>

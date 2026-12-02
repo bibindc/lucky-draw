@@ -1,0 +1,59 @@
+schema: spec-driven
+
+# Project context: constraints that should guide OpenSpec artifacts and workflows.
+# Keep general project documentation and discoverable codebase facts out.
+context: |
+  Product: admin-operated lucky draw system for an Indian audience. Campaigns run monthly
+  installment schemes with scheduled draws; participants pay installments that admins record
+  manually (no payment gateway). Super admins and agents operate the admin app; the public
+  website is a read-only showcase of one featured campaign.
+
+  Existing specs: the numbered documents in specs/ (00-constitution through 07-public-website)
+  predate OpenSpec and remain the authoritative baseline. Read the relevant ones before
+  proposing a change, reuse their acceptance-criterion ids, and do not contradict them
+  without saying so explicitly in the proposal. specs/00-constitution.md principles are binding.
+
+  Non-negotiable business rules:
+  - Money is integer paise (Rs 300 = 30000). Never floats. Display as Rs with Indian grouping.
+  - Dates are stored in UTC and shown in Asia/Kolkata.
+  - Business rules are enforced in the backend service layer; the UI only mirrors them.
+  - Every API route except login/logout requires auth; super-admin vs agent permissions are
+    enforced by the backend. Agents only see and act on their own participants, and their
+    changes go through super-admin approval.
+  - Draws are transactional, run once, and their results are immutable. Winners are picked
+    with crypto.randomInt and the eligible-pool snapshot is stored with the result.
+  - Anything that affects history (payments, draws, winners) uses soft state, not deletes.
+  - Every recorded payment keeps who recorded it and when.
+
+  Environments: local development uses SQLite (no Docker); production runs on Render free tier
+  with Neon PostgreSQL. backend/prisma/schema.prisma is the only schema to edit; the Postgres
+  schema and its migrations are generated from it by backend/scripts/postgres-schema.mjs, and
+  the Render build fails if they are out of date.
+
+# Per-artifact rules
+rules:
+  proposal:
+    - Name the specs/ documents and acceptance-criterion ids the change touches
+    - State what is out of scope
+    - Call out any effect on existing data (payments, draws, winners) and how history is preserved
+  specs:
+    - Give every requirement scenario an acceptance-criterion id in the existing style (e.g. AC-PAR-3)
+    - State which roles (super admin, agent, public) can perform each action
+  design:
+    - Express any amount in paise and any date rule in Asia/Kolkata terms
+    - When the data model changes, describe the SQLite migration and the regenerated Postgres migration
+    - Describe how existing rows are migrated or backfilled
+  tasks:
+    - Include a task that adds or updates automated tests referencing each new AC id
+    - When schema.prisma changes, include tasks to back up backend/dev.db, run the SQLite migration, and run "npm run postgres:migration --workspace backend -- <name>"
+    - Keep each task small enough for one focused commit
+
+# Per-operation guidance
+operations:
+  apply:
+    guidance:
+      - Run "npm test" and "npm run lint" from the repository root before marking work done
+      - Never edit backend/prisma/postgres/ by hand
+  archive:
+    guidance:
+      - Update the matching specs/ document when the change alters behavior it describes

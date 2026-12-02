@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import BrandBlock from './components/BrandBlock';
 import {
   ArrowUpRight,
   Bell,
@@ -17,6 +18,7 @@ import {
   TicketCheck,
   Trophy,
   UsersRound,
+  Wallet,
 } from 'lucide-react';
 import CampaignsPage from './pages/campaigns/CampaignsPage';
 import PrizesPage from './pages/prizes/PrizesPage';
@@ -29,12 +31,14 @@ import ComplimentaryPage from './pages/complimentary/ComplimentaryPage';
 import ApprovalsPage from './pages/approvals/ApprovalsPage';
 import MyRequestsPage from './pages/approvals/MyRequestsPage';
 import SiteSettingsPage from './pages/site/SiteSettingsPage';
+import PaymentsPage from './pages/payments/PaymentsPage';
 import { getPendingApprovalCount } from './api/approvals';
 
 const superAdminNavigation = [
   { label: 'Campaigns', icon: CalendarDays },
   { label: 'Overview', icon: LayoutDashboard },
   { label: 'Participants', icon: UsersRound },
+  { label: 'Payments', icon: Wallet },
   { label: 'Draws', icon: TicketCheck },
   { label: 'Prizes', icon: Gift },
   { label: 'Winners', icon: Trophy },
@@ -44,7 +48,8 @@ const superAdminNavigation = [
   { label: 'Public website', icon: Globe },
 ];
 
-const agentNavigation = [{ label: 'Participants', icon: UsersRound }, { label: 'My requests', icon: Inbox }];
+// AC-AGT-12 / AC-PMT-1: agents see Participants, their own Payments and My requests.
+const agentNavigation = [{ label: 'Participants', icon: UsersRound }, { label: 'Payments', icon: Wallet }, { label: 'My requests', icon: Inbox }];
 
 function todayInIndia() {
   return new Intl.DateTimeFormat('en-IN', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'Asia/Kolkata' }).format(new Date());
@@ -72,12 +77,17 @@ function App({ adminName = 'Admin', agentCode, onLogout, role = 'SUPER_ADMIN', s
   });
 
   function renderPage() {
-    if (role === 'AGENT') return activePage === 'My requests' ? <MyRequestsPage /> : <ParticipantsPage role={role} agentCode={agentCode} />;
+    if (role === 'AGENT') {
+      if (activePage === 'My requests') return <MyRequestsPage />;
+      if (activePage === 'Payments') return <PaymentsPage role={role} />;
+      return <ParticipantsPage role={role} agentCode={agentCode} />;
+    }
     switch (activePage) {
       case 'Agents': return <AgentsPage />;
       case 'Campaigns': return <CampaignsPage />;
       case 'Prizes': return <PrizesPage />;
       case 'Participants': return <ParticipantsPage role={role} agentCode={agentCode} />;
+      case 'Payments': return <PaymentsPage role={role} />;
       case 'Draws': return <DrawsPage />;
       case 'Winners': return <WinnersPage />;
       case 'Approvals': return <ApprovalsPage />;
@@ -92,10 +102,7 @@ function App({ adminName = 'Admin', agentCode, onLogout, role = 'SUPER_ADMIN', s
       <aside className="sidebar">
         {/* Scrolls on short windows so the bottom section with Sign out stays visible. */}
         <div className="sidebar-scroll">
-          <a className="brand" href="#overview" aria-label="Lucky Draw home">
-            <span className="brand-mark"><TicketCheck size={21} strokeWidth={2.2} /></span>
-            <span className="brand-name">lucky<span>draw</span></span>
-          </a>
+          <BrandBlock href="#overview" />
 
           <div className="workspace-label">WORKSPACE</div>
           <button className="campaign-switcher">

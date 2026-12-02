@@ -38,6 +38,10 @@ describe('agent route access through the real router (AC-AGT-8, AC-CMP-10, AC-AP
     ['POST', '/api/v1/approval-requests'],
     ['GET', '/api/v1/approval-requests'],
     ['POST', `/api/v1/approval-requests/${id}/withdraw`],
+    // AC-PMT-1/5: the payments module is open to agents (the service scopes them to their own collections).
+    ['GET', `/api/v1/campaigns/${id}/payments`],
+    ['GET', `/api/v1/campaigns/${id}/payments/summary`],
+    ['GET', `/api/v1/campaigns/${id}/payments/export`],
   ])('lets an agent reach %s %s', async (method, path) => {
     const response = await request(app)[method === 'GET' ? 'get' : 'post'](path).set('Cookie', agentCookie).send({});
     expect(response.status).not.toBe(403);
@@ -52,6 +56,8 @@ describe('agent route access through the real router (AC-AGT-8, AC-CMP-10, AC-AP
     ['PATCH', `/api/v1/complimentary-options/${id}`],
     ['GET', '/api/v1/agents'],
     ['POST', `/api/v1/draws/${id}/start`],
+    // AC-CAM-10: only a super admin edits a campaign.
+    ['PATCH', `/api/v1/campaigns/${id}`],
     // AC-APR-2: direct changes are super-admin only; agents use approval requests.
     ['POST', `/api/v1/campaigns/${id}/participants`],
     ['PATCH', `/api/v1/participants/${id}`],
@@ -60,9 +66,14 @@ describe('agent route access through the real router (AC-AGT-8, AC-CMP-10, AC-AP
     ['GET', '/api/v1/approval-requests/pending-count'],
     ['POST', `/api/v1/approval-requests/${id}/approve`],
     ['POST', `/api/v1/approval-requests/${id}/reject`],
+    // AC-PUB-15/16: site settings and the organizer logo are super-admin only.
+    ['PUT', '/api/v1/site-settings'],
+    ['PUT', '/api/v1/site-settings/logo'],
+    ['DELETE', '/api/v1/site-settings/logo'],
   ])('blocks an agent from %s %s', async (method, path) => {
     const call = request(app);
-    const response = await (method === 'GET' ? call.get(path) : method === 'PATCH' ? call.patch(path) : call.post(path)).set('Cookie', agentCookie).send({});
+    const send = { GET: call.get, PATCH: call.patch, PUT: call.put, DELETE: call.delete, POST: call.post }[method]!.bind(call);
+    const response = await send(path).set('Cookie', agentCookie).send({});
     expect(response.status).toBe(403);
   });
 });

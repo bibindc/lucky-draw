@@ -205,7 +205,7 @@ export default function OverviewPage({ adminName, onNavigate, now = new Date() }
                     <td><span className="draw-date">{date(draw.scheduledAt, { dateStyle: 'medium' })}</span><small className="draw-time">{date(draw.scheduledAt, { timeStyle: 'short' })}</small></td>
                     <td><span className="prize-count"><Gift size={14} /> {draw.prizeCount}</span></td>
                     <td><span className={draw.eligibleCount ? 'eligible-number' : 'muted-number'}>{draw.eligibleCount || '—'}</span></td>
-                    <td><span className={`status-pill ${draw.isDue ? 'ready' : 'waiting'}`}><i />{drawStatusLabel(draw, now)}</span></td>
+                    <td><span className={`status-pill ${draw.status === 'IN_PROGRESS' ? 'live' : draw.isDue ? 'ready' : 'waiting'}`}><i />{drawStatusLabel(draw, now)}</span></td>
                     <td><button className="row-more" aria-label={`Open draw ${draw.drawNumber}`} onClick={() => onNavigate('Draws')}><ArrowUpRight size={16} /></button></td>
                   </tr>
                 ))}</tbody>

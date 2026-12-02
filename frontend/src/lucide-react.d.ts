@@ -16,6 +16,7 @@ declare module 'lucide-react' {
   export const ChevronDown: IconComponent;
   export const ChevronLeft: IconComponent;
   export const ChevronRight: IconComponent;
+  export const Wallet: IconComponent;
   export const CalendarClock: IconComponent;
   export const Check: IconComponent;
   export const CircleHelp: IconComponent;
@@ -28,6 +29,7 @@ declare module 'lucide-react' {
   export const ShieldCheck: IconComponent;
   export const Gift: IconComponent;
   export const KeyRound: IconComponent;
+  export const LockKeyhole: IconComponent;
   export const LayoutDashboard: IconComponent;
   export const LogOut: IconComponent;
   export const Plus: IconComponent;

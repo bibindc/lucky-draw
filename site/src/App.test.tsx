@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
@@ -14,7 +14,9 @@ const past = new Date(Date.now() - 30 * day).toISOString();
 
 function makeSite(overrides: Partial<PublicSite> = {}): PublicSite {
   return {
-    contact: { organizerName: 'Lakshmi Chits', contactPhone: '+919876543210', whatsappNumber: '+91 98765 43210', contactEmail: 'hello@lakshmi.example', joinNote: 'Call us to join.' },
+    contact: { organizerName: 'Lakshmi Chits', organizerSubtitle: null, logoUpdatedAt: null, contactPhone: '+919876543210', whatsappNumber: '+91 98765 43210', contactEmail: 'hello@lakshmi.example', joinNote: 'Call us to join.' },
+    committee: [],
+    rules: [],
     campaign: { name: 'Diwali Circle', status: 'ACTIVE', durationMonths: 3, drawCount: 3, perDrawAmountPaise: 30_000, totalAmountPaise: 90_000 },
     stats: { members: 120, drawsCompleted: 1, totalDraws: 3, winners: 2, prizeUnits: 5, prizeValuePaise: 1_250_000_00 },
     draws: [
@@ -32,7 +34,7 @@ function makeSite(overrides: Partial<PublicSite> = {}): PublicSite {
       { id: 'w2', round: 2, name: 'Asha R.', participantNumber: 1001, prize: { name: 'Gold coin', rank: 1 }, drawNumber: 1, drawnAt: past },
       { id: 'w1', round: 1, name: 'Bala', participantNumber: 1002, prize: { name: 'Silver coin', rank: 2 }, drawNumber: 1, drawnAt: past },
     ],
-    pastResults: [{ drawNumber: 1, scheduledAt: past, heldAt: past, mode: 'MANUAL', winners: [
+    pastResults: [{ drawNumber: 1, scheduledAt: past, heldAt: past, winners: [
       { id: 'w1', round: 1, name: 'Bala', participantNumber: 1002, prize: { name: 'Silver coin', rank: 2 }, drawNumber: 1, drawnAt: past },
       { id: 'w2', round: 2, name: 'Asha R.', participantNumber: 1001, prize: { name: 'Gold coin', rank: 1 }, drawNumber: 1, drawnAt: past },
     ] }],
@@ -62,7 +64,8 @@ describe('public website', () => {
 
     expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Your chance to win big, every draw.');
     expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/\/public\/site$/));
-    expect(screen.getByText(/Lakshmi Chits · Diwali Circle/)).toBeInTheDocument();
+    expect(screen.getByText('Diwali Circle', { selector: '.hero-kicker' })).toBeInTheDocument();
+    expect(screen.getByText('Lakshmi Chits', { selector: '.hero-organizer-copy strong' })).toBeInTheDocument();
     expect(screen.getByRole('timer')).toHaveAccessibleName(/^3 days, 4 hours and \d+ minutes to go$/);
     expect(screen.getByText(/NEXT DRAW · 02/)).toBeInTheDocument();
     expect(screen.getByText('DRAW 02 · 1ST PRIZE')).toBeInTheDocument();
@@ -90,7 +93,8 @@ describe('public website', () => {
     expect(winners[0]).toHaveTextContent('Asha R.Serial #1001Gold coin');
 
     const results = within(screen.getByRole('region', { name: 'Past draw results' }));
-    expect(results.getByText('Manual draw')).toBeInTheDocument();
+    // AC-DMV-3: past results never name the draw type.
+    expect(results.queryByText(/Manual draw|Automatic draw/)).not.toBeInTheDocument();
     expect(results.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['01Bala#1002Silver coin 2nd prize', '02Asha R.#1001Gold coin 1st prize']);
 
     const how = within(screen.getByRole('region', { name: 'Simple, fair and transparent' }));
@@ -106,7 +110,7 @@ describe('public website', () => {
   });
 
   it('P1 shows a coming-soon page with contact details when nothing is featured', async () => {
-    respond(makeSite({ campaign: null, stats: null, draws: [], nextDraw: null, complimentaryOptions: [], recentWinners: [], pastResults: [], contact: { organizerName: null, contactPhone: '+919876543210', whatsappNumber: null, contactEmail: null, joinNote: null } }));
+    respond(makeSite({ campaign: null, stats: null, draws: [], nextDraw: null, complimentaryOptions: [], recentWinners: [], pastResults: [], contact: { organizerName: null, organizerSubtitle: null, logoUpdatedAt: null, contactPhone: '+919876543210', whatsappNumber: null, contactEmail: null, joinNote: null } }));
     renderSite();
 
     expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Our next lucky draw is coming soon');
@@ -130,7 +134,7 @@ describe('public website', () => {
   });
 
   it('AC-PUB-12 hides the contact section when nothing is set', async () => {
-    respond(makeSite({ contact: { organizerName: null, contactPhone: null, whatsappNumber: null, contactEmail: null, joinNote: null } }));
+    respond(makeSite({ contact: { organizerName: null, organizerSubtitle: null, logoUpdatedAt: null, contactPhone: null, whatsappNumber: null, contactEmail: null, joinNote: null } }));
     renderSite();
     await screen.findByRole('heading', { level: 1 });
     expect(screen.queryByRole('region', { name: 'Ready to be our next winner?' })).not.toBeInTheDocument();
@@ -209,5 +213,167 @@ describe('formatting', () => {
     expect(initials('Asha R.')).toBe('AR');
     expect(initials('Bala')).toBe('B');
     expect(whatsappLink('+91 98765-43210')).toBe('https://wa.me/919876543210');
+  });
+});
+
+describe('organizer brand (AC-PUB-19..21)', () => {
+  const logoVersion = '2026-11-25T08:56:35.000Z';
+  const branded = { organizerName: 'CSI Ayira', organizerSubtitle: 'South Kerala Diocese', logoUpdatedAt: logoVersion, contactPhone: '+919876543210', whatsappNumber: null, contactEmail: null, joinNote: null };
+
+  beforeEach(() => {
+    document.title = 'Lucky Draw | Prizes, draws and winners';
+    document.head.querySelector('link[rel="icon"]')?.remove();
+    document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' }));
+  });
+
+  it('AC-PUB-19 shows the logo with the name in the header, hero and footer', async () => {
+    respond(makeSite({ contact: branded }));
+    renderSite();
+
+    await screen.findByRole('heading', { level: 1 });
+    const logos = screen.getAllByRole('img', { name: 'CSI Ayira logo' });
+    expect(logos).toHaveLength(3);
+    for (const logo of logos) expect(logo.getAttribute('src')).toMatch(/\/public\/site-logo\?v=2026-11-25T08%3A56%3A35.000Z$/);
+    expect(within(screen.getByRole('banner')).getByRole('link', { name: 'CSI Ayira' })).toBeInTheDocument();
+    expect(screen.getByText('South Kerala Diocese', { selector: '.hero-organizer-copy span' })).toBeInTheDocument();
+    expect(within(screen.getByRole('contentinfo')).getByText(/CSI Ayira/, { selector: '.footer-brand' })).toBeInTheDocument();
+  });
+
+  it('AC-PUB-19 keeps the brand on the coming-soon page', async () => {
+    respond(makeSite({ campaign: null, stats: null, draws: [], nextDraw: null, complimentaryOptions: [], recentWinners: [], pastResults: [], contact: branded }));
+    renderSite();
+
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Our next lucky draw is coming soon');
+    expect(screen.getAllByRole('img', { name: 'CSI Ayira logo' })).toHaveLength(3);
+    expect(screen.getByText('South Kerala Diocese')).toBeInTheDocument();
+  });
+
+  it('AC-PUB-20 shows the ticket mark and "Lucky Draw" with no empty subtitle when nothing is set', async () => {
+    respond(makeSite({ contact: { ...branded, organizerName: null, organizerSubtitle: null, logoUpdatedAt: null } }));
+    const { container } = render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><App /></QueryClientProvider>);
+
+    await screen.findByRole('heading', { level: 1 });
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    expect(within(screen.getByRole('banner')).getByRole('link', { name: 'Lucky Draw' })).toBeInTheDocument();
+    expect(container.querySelector('.hero-organizer')).toBeNull();
+  });
+
+  it('AC-PUB-20 falls back to the ticket mark when the logo fails to load', async () => {
+    respond(makeSite({ contact: branded }));
+    renderSite();
+
+    await screen.findByRole('heading', { level: 1 });
+    for (const logo of screen.getAllByRole('img', { name: 'CSI Ayira logo' })) fireEvent.error(logo);
+    expect(screen.queryByRole('img', { name: 'CSI Ayira logo' })).not.toBeInTheDocument();
+    expect(within(screen.getByRole('banner')).getByRole('link', { name: 'CSI Ayira' })).toBeInTheDocument();
+  });
+
+  it('AC-PUB-21 uses the organizer name and logo for the title and favicon', async () => {
+    respond(makeSite({ contact: branded }));
+    renderSite();
+
+    await screen.findByRole('heading', { level: 1 });
+    await waitFor(() => expect(document.title).toBe('CSI Ayira | Lucky Draw'));
+    expect(document.head.querySelector<HTMLLinkElement>('link[rel="icon"]')?.href).toMatch(/\/public\/site-logo\?v=/);
+  });
+
+  it('AC-PUB-21 keeps the default title and favicon when no brand is set', async () => {
+    respond(makeSite({ contact: { ...branded, organizerName: null, organizerSubtitle: null, logoUpdatedAt: null } }));
+    renderSite();
+
+    await screen.findByRole('heading', { level: 1 });
+    expect(document.title).toBe('Lucky Draw | Prizes, draws and winners');
+    expect(document.head.querySelector('link[rel="icon"]')?.getAttribute('href')).toBe('/favicon.svg');
+  });
+});
+
+const bhagyadharaRules = [
+  'The ₹3,000 coupon amount can be paid at once or in 10 instalments of ₹300.',
+  'All members who pay the full amount and do not win a prize will get a consolation prize.',
+  'The scheme starts on 6 Dec 2026 and ends on 18 Apr 2027.',
+  'A person who wins a prize need not pay any further instalments.',
+  'Pay the ₹300 instalment before 4:00 PM on each draw Sunday.',
+  'Payments can be made at the office or through authorised office-bearers.',
+  'Draws are held at 5:00 PM on the draw dates at the church.',
+  'The bumper car is given at showroom price only.',
+  "The committee's decision is final.",
+];
+const committee = [
+  { role: 'Convener', name: 'Liju S. Raj', phone: '9497875494' },
+  { role: 'Joint Convener', name: 'Anilkumar T.', phone: '9497849307' },
+  { role: 'Joint Convener', name: 'Saritha G. L.', phone: '8301032937' },
+  { role: 'Accountant', name: 'Shijin R.', phone: '8281479919' },
+  { role: 'President', name: 'Rev. D. Shaji David', phone: '9495719048' },
+  { role: 'Secretary', name: 'Shibu N. S.', phone: '9447242632' },
+];
+const noContact = { organizerName: null, organizerSubtitle: null, logoUpdatedAt: null, contactPhone: null, whatsappNumber: null, contactEmail: null, joinNote: null };
+
+describe('rules of the scheme (AC-PUB-26)', () => {
+  it('AC-PUB-26 lists the rules in order after "How it works", with a header link', async () => {
+    respond(makeSite({ rules: bhagyadharaRules }));
+    renderSite();
+
+    const section = await screen.findByRole('region', { name: 'Rules of the scheme' });
+    const items = within(section).getAllByRole('listitem');
+    expect(items.map((item) => item.textContent)).toEqual(bhagyadharaRules);
+    expect(within(section).getByRole('list').tagName).toBe('OL');
+    const how = screen.getByRole('region', { name: 'Simple, fair and transparent' });
+    expect(how.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(screen.getByRole('navigation', { name: 'Sections' })).getByRole('link', { name: 'Rules' })).toHaveAttribute('href', '#rules');
+  });
+
+  it('AC-PUB-26 shows neither the section nor the link without rules', async () => {
+    respond(makeSite({ rules: [] }));
+    renderSite();
+    await screen.findByRole('heading', { level: 1 });
+    expect(screen.queryByRole('region', { name: 'Rules of the scheme' })).not.toBeInTheDocument();
+    expect(within(screen.getByRole('navigation', { name: 'Sections' })).queryByRole('link', { name: 'Rules' })).not.toBeInTheDocument();
+  });
+
+  it('AC-PUB-26 shows rules as plain text, not markup or links', async () => {
+    respond(makeSite({ rules: ['Read <b>this</b> at https://example.org'] }));
+    renderSite();
+    const section = await screen.findByRole('region', { name: 'Rules of the scheme' });
+    expect(within(section).getByRole('listitem')).toHaveTextContent('Read <b>this</b> at https://example.org');
+    expect(section.querySelector('b')).toBeNull();
+    expect(within(section).queryByRole('link')).not.toBeInTheDocument();
+  });
+});
+
+describe('committee contacts (AC-PUB-27)', () => {
+  it('AC-PUB-27 shows a tap-to-call card per member, in order', async () => {
+    respond(makeSite({ committee }));
+    renderSite();
+
+    const list = await screen.findByRole('list', { name: 'Committee' });
+    const cards = within(list).getAllByRole('link');
+    expect(cards).toHaveLength(6);
+    expect(cards[0]).toHaveAccessibleName('Call Liju S. Raj, Convener');
+    expect(cards[0]).toHaveAttribute('href', 'tel:9497875494');
+    expect(cards[0]).toHaveTextContent('Convener');
+    expect(cards.map((card) => card.getAttribute('href'))).toEqual(committee.map(({ phone }) => `tel:${phone}`));
+  });
+
+  it('AC-PUB-27 shows the contact section and "Join now" for committee-only settings', async () => {
+    respond(makeSite({ contact: noContact, committee: committee.slice(0, 1) }));
+    renderSite();
+    expect(await screen.findByRole('region', { name: 'Ready to be our next winner?' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Call Liju S. Raj, Convener' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Join now' })).toHaveAttribute('href', '#contact');
+  });
+
+  it('AC-PUB-27 keeps the committee on the coming-soon page', async () => {
+    respond(makeSite({ campaign: null, stats: null, draws: [], nextDraw: null, complimentaryOptions: [], recentWinners: [], pastResults: [], rules: [], contact: noContact, committee }));
+    renderSite();
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Our next lucky draw is coming soon');
+    expect(within(screen.getByRole('list', { name: 'Committee' })).getAllByRole('link')).toHaveLength(6);
+  });
+
+  it('AC-PUB-27 shows no committee heading without members', async () => {
+    respond(makeSite({ committee: [] }));
+    renderSite();
+    await screen.findByRole('region', { name: 'Ready to be our next winner?' });
+    expect(screen.queryByRole('heading', { name: 'Committee' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Committee' })).not.toBeInTheDocument();
   });
 });

@@ -111,7 +111,7 @@ export default function WinnersPage() {
             ) : <div className="schedule-table-wrap"><table className="winners-table"><thead><tr><th>WINNER</th><th>DRAW</th><th>PRIZE</th><th>CLAIM STATUS</th><th>UPDATED</th><th /></tr></thead>
               <tbody>{winnersQuery.data.map((winner) => <tr key={winner.id}>
                 <td><div className="winner-person"><span>{winner.participant.name.slice(0, 1).toUpperCase()}</span><div><strong>{winner.participant.name}</strong><small>{winner.participant.email || winner.participant.mobile || '—'}</small></div></div></td>
-                <td><span className="draw-number">{String(winner.draw.drawNumber).padStart(2, '0')}</span><small className="winner-date">{formatDate(winner.draw.heldAt ?? winner.draw.scheduledAt)}</small>{winner.draw.executionMode && <small className={`draw-mode-tag ${winner.draw.executionMode.toLowerCase()}`}>{winner.draw.executionMode === 'MANUAL' ? 'Manual' : 'Automatic'}</small>}</td>
+                <td><span className="draw-number">{String(winner.draw.drawNumber).padStart(2, '0')}</span><small className="winner-date">{formatDate(winner.draw.heldAt ?? winner.draw.scheduledAt)}</small></td>
                 <td><div className="winner-prize"><Trophy size={14} /><span><strong>{winner.prize.name}</strong><small>Rank {winner.prize.rank}</small></span></div></td>
                 <td><span className={`claim-status ${winner.claimStatus.toLowerCase()}`}><i />{claimLabels[winner.claimStatus]}</span></td>
                 <td>{winner.claimUpdatedAt ? formatDate(winner.claimUpdatedAt) : '—'}</td>

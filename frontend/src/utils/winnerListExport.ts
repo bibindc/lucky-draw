@@ -17,7 +17,6 @@ export type WinnerListFilters = {
 export type WinnerListExportRow = {
   drawNumber: number;
   heldOn: string;
-  mode: string;
   position: number | null;
   serial: number | null;
   name: string;
@@ -46,7 +45,6 @@ export function buildWinnerListRows(winners: WinnerRecord[]): WinnerListExportRo
     .map((winner) => ({
       drawNumber: winner.draw.drawNumber,
       heldOn: dateInIndia(winner.draw.heldAt ?? winner.draw.scheduledAt),
-      mode: winner.draw.executionMode === 'MANUAL' ? 'Manual' : winner.draw.executionMode === 'AUTOMATIC' ? 'Automatic' : '',
       position: winner.drawPosition ?? null,
       serial: winner.participant.participantNumber ?? null,
       name: winner.participant.name,
@@ -83,7 +81,8 @@ export async function exportWinnerListExcel(winners: WinnerRecord[], campaign: C
   const rows = buildWinnerListRows(winners);
   const summary = summarizeWinners(winners);
   const headers = [
-    'Draw', 'Held on (IST)', 'Mode', 'Position', 'Serial', 'Winner', 'Agent', 'Email', 'Mobile',
+    // AC-DMV-2: no draw-type column.
+    'Draw', 'Held on (IST)', 'Position', 'Serial', 'Winner', 'Agent', 'Email', 'Mobile',
     'Prize', 'Rank', 'Prize value (₹)', 'Claim status', 'Claim updated (IST)', 'Claim note',
   ];
   const number = (value: number | null) => (value === null ? null : { value, type: Number });
@@ -93,7 +92,6 @@ export async function exportWinnerListExcel(winners: WinnerRecord[], campaign: C
     ...rows.map((row) => [
       { value: row.drawNumber, type: Number },
       row.heldOn,
-      row.mode,
       number(row.position),
       number(row.serial),
       row.name,
@@ -123,7 +121,7 @@ export async function exportWinnerListExcel(winners: WinnerRecord[], campaign: C
       sheet: 'Winners',
       data: winnerSheet,
       stickyRowsCount: 1,
-      columns: [6, 18, 10, 9, 8, 22, 20, 26, 12, 22, 6, 14, 12, 18, 32].map((width) => ({ width })),
+      columns: [6, 18, 9, 8, 22, 20, 26, 12, 22, 6, 14, 12, 18, 32].map((width) => ({ width })),
     },
     { sheet: 'Export details', data: detailsSheet, columns: [{ width: 22 }, { width: 60 }] },
   ]).toFile(exportFileName('winners', campaign.name, 'xlsx', now));
@@ -153,11 +151,10 @@ export async function exportWinnerListPdf(winners: WinnerRecord[], campaign: Cam
 
   autoTable(document, {
     startY: 94,
-    head: [['DRAW', 'HELD ON', 'MODE', 'POS', 'SERIAL', 'WINNER', 'AGENT', 'CONTACT', 'PRIZE', 'VALUE', 'CLAIM', 'UPDATED', 'NOTE']],
+    head: [['DRAW', 'HELD ON', 'POS', 'SERIAL', 'WINNER', 'AGENT', 'CONTACT', 'PRIZE', 'VALUE', 'CLAIM', 'UPDATED', 'NOTE']],
     body: rows.map((row) => [
       String(row.drawNumber),
       row.heldOn,
-      row.mode || '—',
       row.position === null ? '—' : String(row.position),
       row.serial === null ? '—' : String(row.serial),
       row.name,
@@ -173,7 +170,7 @@ export async function exportWinnerListPdf(winners: WinnerRecord[], campaign: Cam
     styles: { font: 'helvetica', fontSize: 7, cellPadding: 3.5, textColor: [55, 67, 59], overflow: 'linebreak' },
     headStyles: { fillColor: [32, 79, 66], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 6.5 },
     alternateRowStyles: { fillColor: [247, 249, 246] },
-    columnStyles: { 0: { halign: 'center', cellWidth: 30 }, 3: { halign: 'center', cellWidth: 26 }, 9: { halign: 'right' } },
+    columnStyles: { 0: { halign: 'center', cellWidth: 30 }, 2: { halign: 'center', cellWidth: 26 }, 8: { halign: 'right' } },
     margin: { left: margin, right: margin, bottom: 36 },
   });
 

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import WinnersPage from './WinnersPage';
@@ -95,5 +95,23 @@ describe('winner claim management', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('PDF could not be created.');
     expect(screen.getByRole('button', { name: 'Export PDF' })).toBeEnabled();
+  });
+
+  it('AC-DMV-1 does not show the draw type on any winner row', async () => {
+    vi.mocked(listWinners).mockResolvedValue([
+      { id: 'w1', claimStatus: 'PENDING', claimNote: null, claimUpdatedAt: null,
+        participant: { id: 'p1', name: 'Riya Sharma', email: null, mobile: null },
+        prize: { id: 'x', name: 'Travel voucher', rank: 1, valuePaise: null },
+        draw: { id: 'draw-id', drawNumber: 1, scheduledAt: '2026-09-01T12:00:00.000Z', executionMode: 'MANUAL', heldAt: '2026-09-01T12:00:00.000Z' } },
+      { id: 'w2', claimStatus: 'PENDING', claimNote: null, claimUpdatedAt: null,
+        participant: { id: 'p2', name: 'Bala', email: null, mobile: null },
+        prize: { id: 'y', name: 'Mixer', rank: 2, valuePaise: null },
+        draw: { id: 'draw-2', drawNumber: 2, scheduledAt: '2026-10-01T12:00:00.000Z', executionMode: 'AUTOMATIC' } },
+    ]);
+    renderPage();
+
+    const table = await screen.findByRole('table');
+    expect(within(table).getByText('Riya Sharma')).toBeInTheDocument();
+    expect(within(table).queryByText(/Manual|Automatic/)).not.toBeInTheDocument();
   });
 });

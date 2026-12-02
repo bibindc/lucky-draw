@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createCampaignSchema } from '../src/validators/campaign.validator';
+import { createCampaignSchema, scheduleIssues, updateCampaignSchema } from '../src/validators/campaign.validator';
 
 function campaignWithDates(firstOffsetDays: number, secondOffsetDays: number) {
   return {
@@ -51,5 +51,42 @@ describe('campaign configuration validation', () => {
     if (!durationResult.success) {
       expect(durationResult.error.issues.some((issue) => issue.message.includes('campaign duration'))).toBe(true);
     }
+  });
+});
+
+describe('campaign edit validation', () => {
+  function issuePaths(input: unknown) {
+    const result = updateCampaignSchema.safeParse(input);
+    return result.success ? [] : result.error.issues.map((issue) => issue.path.join('.'));
+  }
+
+  it('AC-CAM-11: accepts a rename and rejects a blank name', () => {
+    expect(updateCampaignSchema.safeParse({ name: '  Diwali Circle  ' }).data).toEqual({ name: 'Diwali Circle' });
+    expect(issuePaths({ name: '   ' })).toEqual(['name']);
+  });
+
+  it('AC-CAM-12: rejects a duration below one month', () => {
+    expect(issuePaths({ durationMonths: 0 })).toEqual(['durationMonths']);
+    expect(updateCampaignSchema.safeParse({ durationMonths: 6 }).success).toBe(true);
+  });
+
+  it('AC-CAM-14: rejects non-positive and fractional paise amounts', () => {
+    expect(issuePaths({ perDrawAmountPaise: 0, totalAmountPaise: -100 })).toEqual(
+      expect.arrayContaining(['perDrawAmountPaise', 'totalAmountPaise']),
+    );
+    expect(issuePaths({ perDrawAmountPaise: 300.5 })).toEqual(['perDrawAmountPaise']);
+  });
+
+  it('rejects an empty edit', () => {
+    expect(updateCampaignSchema.safeParse({}).success).toBe(false);
+  });
+
+  it('AC-CAM-12: re-checks stored draws against a new duration without requiring future dates', () => {
+    const draws = [new Date('2026-01-10T12:30:00Z'), new Date('2026-04-10T12:30:00Z')].map((scheduledAt) => ({ scheduledAt }));
+
+    expect(scheduleIssues(draws, 3, { requireFuture: false })).toEqual([]);
+    expect(scheduleIssues(draws, 2, { requireFuture: false })).toEqual([
+      { path: ['draws', 1, 'scheduledAt'], message: 'Draw date must fall within the campaign duration.' },
+    ]);
   });
 });

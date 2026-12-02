@@ -158,6 +158,8 @@ model PaymentTransaction {
   allocations         PaymentAllocation[]
 
   @@index([participantId, createdAt])
+  /// Payments module (08-payments-module.md): an agent's collections over a date range.
+  @@index([collectedByAgentId, paidOn])
 }
 
 model PaymentAllocation {
@@ -323,11 +325,27 @@ model SiteSettings {
   id                 Int       @id @default(1)
   featuredCampaignId String?
   organizerName      String?
+  organizerSubtitle  String?
   contactPhone       String?
   whatsappNumber     String?
   contactEmail       String?
   joinNote           String?
+  /// Ordered scheme rules (string[]) shown on the public site (AC-PUB-22, 26); null reads as [].
+  schemeRules        Json?
+  /// Ordered committee members ({ role, name, phone }[]) shown on the public site (AC-PUB-23, 27); null reads as [].
+  committeeMembers   Json?
+  /// Version of the organizer logo (the ?v= cache key); null means no logo is stored.
+  logoUpdatedAt      DateTime?
   updatedByAdminId   String?
   updatedAt          DateTime  @updatedAt
   featuredCampaign   Campaign? @relation(fields: [featuredCampaignId], references: [id], onDelete: SetNull)
+}
+
+/// Organizer logo (07-public-website.md AC-PUB-16): a single row with id 1, kept apart so settings reads never load the bytes.
+model SiteLogo {
+  id        Int      @id @default(1)
+  mimeType  String
+  data      Bytes
+  size      Int
+  updatedAt DateTime @updatedAt
 }

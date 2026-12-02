@@ -75,7 +75,7 @@ describe('draw schedule screen', () => {
     expect(await screen.findByRole('heading', { name: 'Round 2 of 3' })).toBeInTheDocument();
   });
 
-  it('AC-MDR-6 shows the mode on completed draws and manual details with rounds in the result', async () => {
+  it('AC-DMV-1/4 hides the mode in the list but shows it, with manual details and rounds, in the result', async () => {
     const heldAt = past(1);
     vi.mocked(listCampaignDraws).mockResolvedValue([{
       id: 'draw-id', drawNumber: 1, scheduledAt: past(2), prizeCount: 1, status: 'COMPLETED', executionMode: 'MANUAL', heldAt,
@@ -90,7 +90,8 @@ describe('draw schedule screen', () => {
     const user = userEvent.setup();
     renderPage();
 
-    expect(await screen.findByText('Completed · Manual')).toBeInTheDocument();
+    expect(await screen.findByText('Completed')).toBeInTheDocument();
+    expect(screen.queryByText(/Manual|Automatic/)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /View result/ }));
 
     expect(await screen.findByText('Ravi Kumar')).toBeInTheDocument();

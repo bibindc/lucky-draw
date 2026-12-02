@@ -10,8 +10,10 @@ import { formatDrawDate as formatDate, modeLabels, pad, rankLabel } from './draw
 const statusLabels = { SCHEDULED: 'Scheduled', IN_PROGRESS: 'In progress', COMPLETED: 'Completed', CANCELLED: 'Cancelled' } as const;
 
 function statusPill(draw: DrawSchedule, due: boolean) {
-  if (draw.status === 'COMPLETED') return { tone: 'ready', label: `Completed${draw.executionMode ? ` · ${modeLabels[draw.executionMode]}` : ''}` };
-  if (draw.status === 'IN_PROGRESS') return { tone: 'due', label: `In progress · Round ${draw.roundsCompleted ?? 0}/${draw.totalRounds ?? 0}` };
+  // AC-DMV-1: lists never show the draw type; the result dialog still does (AC-DMV-4).
+  if (draw.status === 'COMPLETED') return { tone: 'ready', label: 'Completed' };
+  // AC-THM-2: a draw being run is a live cue, so it takes the crimson accent.
+  if (draw.status === 'IN_PROGRESS') return { tone: 'live', label: `In progress · Round ${draw.roundsCompleted ?? 0}/${draw.totalRounds ?? 0}` };
   if (draw.status === 'CANCELLED') return { tone: 'waiting', label: 'Cancelled' };
   if (due) return { tone: 'due', label: 'Ready to start' };
   return { tone: 'waiting', label: `In ${Math.ceil((new Date(draw.scheduledAt).getTime() - Date.now()) / 86_400_000)} days` };

@@ -5,6 +5,7 @@ import { prisma } from '../lib/prisma';
 import { createParticipantSchema, participantStatusSchema, updateParticipantSchema } from '../validators/participant.validator';
 import { suggestSerial } from '../services/participantSerial.service';
 import { ParticipantRuleError, createParticipantRecord, updateParticipantRecord } from '../services/participant.service';
+import { ledgerLimits } from '../services/paymentLedger.service';
 import { containsText } from '../lib/textSearch';
 
 function readId(value: string | string[] | undefined, response: Response): string | null {
@@ -57,7 +58,8 @@ export async function nextSerial(_request: Request, response: Response) {
   return response.json({ serial: await suggestSerial(prisma) });
 }
 
-export const maxExportRows = 10_000;
+// One row limit for every export (participants AC-PAR-*, payments AC-PMT-10).
+export const maxExportRows = ledgerLimits.maxExportRows;
 
 // Shared by the list and export endpoints so both apply identical filters and agent scoping.
 async function buildParticipantListFilter(request: Request, response: Response): Promise<Prisma.ParticipantWhereInput | null> {
